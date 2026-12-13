@@ -39,6 +39,7 @@ What happens in Preview:
 3. **Game master** (Claude) sometimes adds a complication. It can cost at most 10 oxygen and cannot change the rules.
 4. **Prompt builder** (code) writes FastPAN2's structured caption: the player's move, the outcome, and the fixed facts of the world, every time.
 5. **FastPAN2** on Reactor films five seconds of the future, starting from the last frame the player saw. When the player changes rooms, it also films the walk out, at the same time, and the two parts are joined. Rooms already visited are remembered.
+   The ladder ending is the exception: it was filmed in advance, because live takes did not always show the ladder.
 6. If the clip fails or takes over 90 seconds, the stored clip of the same kind plays.
 
 After the ending, Claude Opus 5.5 reviews the player's decisions.
@@ -64,6 +65,8 @@ We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans
 YOUR PLACE on the start screen takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. After that it plays like the fire level, three futures included. It takes about a minute. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
 
 Two examples are on the start screen: an office kitchen and the coworking space where the hackathon took place. Their stories were written in advance (`src/level/stories`), and so were their main films: `src/level/tapes.ts` lists them, and the files are in `public/demo`. The best of several takes was kept. An action without a stored film is filmed live from the same frame.
+
+If all the photos given to YOUR PLACE are the ones of a prepared level (`public/places`), in any order and with no idea typed, that prepared level opens at once (`recognise` in `src/level/examples.ts`). No new story is written then.
 
 For the stored three futures FastPAN2 got one frame and one action, and not how it ends. The costs come from the game's rules, not from the film. Three of the four coworking photos (hall, lounge and corner room) were edited with an image model to take out the people who were in them, and the fourth is a crop with nobody in it. The game never films real people.
 
