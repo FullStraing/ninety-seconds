@@ -49,7 +49,7 @@ Once per game the player can press SHOW ME THREE FUTURES. The engine proposes th
 | Slow and safe | more | least lost | Go low through the lounge |
 | Creative | most in this example | some lost | Grab your laptop first |
 
-FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The player watches them side by side and presses LIVE THIS FUTURE on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the incident log keeps them in grey. The report says which future was lived and what it cost. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
+FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The three futures at the start of the fire level and of the two photo levels were filmed in advance, and we kept the best of several takes. While anything is being made, the screen shows a spinner and a random tip for real emergencies (`src/ui/tips.ts`). The player watches them side by side and presses LIVE THIS FUTURE on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the incident log keeps them in grey. The report says which future was lived and what it cost. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
 
 ## Why the engine decides, not the model
 
