@@ -107,5 +107,8 @@ export function exitFrom(from: Room, to: Room): string {
 /** Actions that share a clip with another one need words of their own. */
 export const ATTEMPTS: Partial<Record<Action, string>> = {
   shout_help: 'cups both hands around the mouth and shouts for help',
+  signal_window: 'stands at the window and waves a bright cloth',
+  seal_door: 'kneels at the door and presses clothes into the gap under it',
+  go_bedroom: 'walks into the room and looks around',
   open_window: 'grabs the window handle with both hands and pulls hard',
 }

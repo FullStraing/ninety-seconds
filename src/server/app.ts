@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
+import { stillFrom } from '../video/ffmpeg.ts'
 import { GameError } from './game.ts'
 import type { Games } from './game.ts'
 
@@ -37,7 +38,7 @@ export function createApp(games: Games): Hono {
     const turn = TurnNumber.safeParse(c.req.param('turn'))
     if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
     const { source } = await games.clip(c.req.param('id'), turn.data)
-    return c.json({ success: true, data: { source, url: `/api/games/${c.req.param('id')}/clips/${turn.data}/video` } })
+    return c.json({ success: true, data: { source, url: `${c.req.path}/video`, poster: `${c.req.path}/poster` } })
   })
 
   app.get('/api/games/:id/clips/:turn/video', async (c, next) => {
@@ -45,6 +46,14 @@ export function createApp(games: Games): Hono {
     if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
     const { path } = await games.clip(c.req.param('id'), turn.data)
     return (await serveStatic({ path: relative(process.cwd(), path) })(c, next)) ?? c.notFound()
+  })
+
+  /** The first frame, so the player never sees a black box while the clip loads. */
+  app.get('/api/games/:id/clips/:turn/poster', async (c) => {
+    const turn = TurnNumber.safeParse(c.req.param('turn'))
+    if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
+    const { path } = await games.clip(c.req.param('id'), turn.data)
+    return c.body(new Uint8Array(await stillFrom(path, 'first')), 200, { 'Content-Type': 'image/jpeg' })
   })
 
   app.get('/api/games/:id/debrief', async (c) => c.json({ success: true, data: await games.debrief(c.req.param('id')) }))

@@ -1,7 +1,7 @@
 import { addComplication } from '../engine/complications.ts'
 import { writeDebrief } from '../engine/debrief.ts'
 import { parseAction } from '../engine/parser.ts'
-import { playTurn, START } from '../engine/state.ts'
+import { playTurn, START, withoutTurn } from '../engine/state.ts'
 import type { Debrief, Ending, ParsedAction, TurnRecord, World } from '../engine/types.ts'
 import type { Ask } from '../llm/types.ts'
 import type { Film, ShotResult, View } from '../video/fastpan.ts'
@@ -74,7 +74,9 @@ export function createGames(deps: GameDeps) {
       addComplication(input, world, deps.ask, deps.fastModel, deps.random),
     ])
     if (parsed.refusal !== 'none') throw new GameError(REFUSALS[parsed.refusal], 422)
-    const result = playTurn(world, parsed.action, complication)
+    const free = withoutTurn(world, parsed.action, parsed.goes_to)
+    if (free) throw new GameError(free, 422)
+    const result = playTurn(world, parsed.action, complication, parsed.goes_to)
     const record: TurnRecord = {
       turn: result.world.turn, input, action: parsed.action, outcome: result.outcome, line: result.line,
       complication: complication?.text ?? null, clip: result.clip, after: result.world,

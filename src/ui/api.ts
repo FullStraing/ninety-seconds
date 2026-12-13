@@ -10,6 +10,7 @@ export interface GameView {
 export interface ClipView {
   readonly source: 'live' | 'fallback'
   readonly url: string
+  readonly poster: string
 }
 
 /** The web edition has no server: the same rules run in the browser and the clips are stored ones. */
@@ -21,6 +22,13 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   const answer = (await response.json().catch(() => null)) as { data?: T; error?: string } | null
   if (!response.ok || answer?.data === undefined) throw new Error(answer?.error ?? 'Something went wrong. Try again.')
   return answer.data
+}
+
+/** Waits until the poster can be painted. A missing poster must not hold up the game. */
+export async function loadPoster(url: string): Promise<void> {
+  const image = new Image()
+  image.src = url
+  await image.decode().catch(() => undefined)
 }
 
 interface GameApi {
@@ -42,7 +50,10 @@ function inBrowser(): GameApi {
   return {
     startGame: async () => games.start(),
     sendMove: (id, text) => games.play(id, text),
-    getClip: async (id, turn) => ({ source: 'fallback', url: (await games.clip(id, turn)).path }),
+    getClip: async (id, turn) => {
+      const { path } = await games.clip(id, turn)
+      return { source: 'fallback', url: path, poster: path.replace('/clips/', '/posters/').replace(/mp4$/, 'jpg') }
+    },
     getDebrief: (id) => games.debrief(id),
   }
 }

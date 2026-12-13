@@ -48,7 +48,9 @@ function setting(name: StoredClip): { readonly clip: ClipKey; readonly room: Roo
 async function makeClip(name: StoredClip): Promise<void> {
   const { clip, room, from } = setting(name)
   const image = { bytes: new Uint8Array(await readFile(still(from))), mime: 'image/jpeg' as const }
-  await writeFile(`public/clips/${name}.mp4`, await camera.simulate({ prompt: buildPrompt({ clip, room, smokeLevel: 1, seconds }), seconds, seed, image }))
+  const path = `public/clips/${name}.mp4`
+  await writeFile(path, await camera.simulate({ prompt: buildPrompt({ clip, room, smokeLevel: 1, seconds }), seconds, seed, image }))
+  await writeFile(`public/posters/${name}.jpg`, await stillFrom(path, 'first'))
 }
 
 async function pick<Name extends string>(all: readonly Name[], path: (name: Name) => string): Promise<readonly Name[]> {
@@ -72,6 +74,6 @@ async function makeAll<Name extends string>(chosen: readonly Name[], make: (name
   }
 }
 
-await Promise.all(['public/clips', 'public/frames', 'data/stills'].map((path) => mkdir(path, { recursive: true })))
+await Promise.all(['public/clips', 'public/posters', 'public/frames', 'data/stills'].map((path) => mkdir(path, { recursive: true })))
 if (mode === 'stills') await makeAll(await pick(STILLS, still), makeStill)
 else await makeAll(await pick<StoredClip>([...CLIP_KEYS, ...VARIANTS], (name) => `public/clips/${name}.mp4`), makeClip)

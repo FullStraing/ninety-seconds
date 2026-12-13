@@ -3,6 +3,7 @@ import { z } from 'zod'
 export const ACTIONS = [
   'go_front_door', 'go_window', 'open_window', 'break_window', 'go_bathroom', 'wet_towel', 'call_rescue',
   'use_elevator', 'go_kitchen', 'crawl_low', 'shout_help', 'wait', 'other',
+  'signal_window', 'seal_door', 'go_bedroom',
 ] as const
 export type Action = (typeof ACTIONS)[number]
 
@@ -26,6 +27,8 @@ export interface Flags {
   readonly window_open: boolean
   readonly called_rescue: boolean
   readonly wet_towel: boolean
+  readonly door_sealed: boolean
+  readonly signaled: boolean
 }
 
 export interface World {
@@ -58,16 +61,21 @@ export interface TurnRecord {
 /** Moves the game will not play or film. They cost no turn. */
 export const REFUSALS = ['jump', 'violence', 'unreal'] as const
 
+/** A place the player says they go to as part of another move, such as "go to the bathroom and wet a towel". */
+export const PLACES = ['none', 'bedroom', 'window', 'bathroom', 'balcony'] as const
+export type Place = (typeof PLACES)[number]
+
 export const ParsedActionSchema = z.object({
   action: z.enum(ACTIONS),
   refusal: z.enum(['none', ...REFUSALS]),
+  goes_to: z.enum(PLACES).describe('Only a place the player text itself says they go to, otherwise none'),
   detail: z.string().describe('What the player does, under 12 words'),
   visual: z.string().describe('The attempt only, as a third-person verb phrase under 16 words, for example "swings a bedside lamp at the window". Never say how it turns out.'),
 })
 export type ParsedAction = z.infer<typeof ParsedActionSchema>
 
-export const DebriefSchema = z.object({
-  score: z.number(),
+/** Claude writes the review. The score comes from the rules. */
+export const ReviewSchema = z.object({
   verdict: z.string(),
   decisions: z.array(z.object({
     turn: z.number(),
@@ -78,5 +86,9 @@ export const DebriefSchema = z.object({
   })),
   top_3_lessons: z.array(z.string()),
   real_world_rule: z.string(),
+})
+export const DebriefSchema = ReviewSchema.extend({
+  score: z.number(),
+  score_parts: z.array(z.object({ label: z.string(), points: z.number(), max: z.number() })),
 })
 export type Debrief = z.infer<typeof DebriefSchema>

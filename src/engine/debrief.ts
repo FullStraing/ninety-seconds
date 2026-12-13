@@ -1,9 +1,10 @@
 import type { Ask } from '../llm/types.ts'
-import { DebriefSchema } from './types.ts'
+import { scoreOf } from './score.ts'
+import { ReviewSchema } from './types.ts'
 import type { Action, Debrief, Ending, TurnRecord } from './types.ts'
 
 const SYSTEM = `You are a fire safety instructor reviewing a player's decisions in a simulated apartment fire.
-Return a score from 0 to 100, a one-sentence verdict, one entry per turn in decisions, exactly three lessons and one rule to remember in a real fire.
+Return a one-sentence verdict, one entry per turn in decisions, exactly three lessons and one rule to remember in a real fire.
 Be specific to the player's actual choices. No generic advice. Address the player as "you". Keep every text under 25 words.
 Judge each choice by real fire safety as well as by its result in the game. Where they differ, say so. Keep to this guidance:
 - Get out fast if the way out is clear, and never go back. Call the fire service as early as you safely can.
@@ -26,15 +27,16 @@ const REVIEW: Record<Action, readonly [Debrief['decisions'][number]['assessment'
   crawl_low: ['good', 'The air is clearer close to the floor.', 'Stay low and keep moving toward an exit.'],
   shout_help: ['risky', 'Shouting inside makes you breathe in more smoke.', 'Use the phone, or signal from a window or balcony.'],
   wait: ['risky', 'The fire grew while you stood still.', 'Wait only after you have called and sealed the room.'],
+  signal_window: ['good', 'Someone outside now knows which window is yours.', 'Call as well, and seal the door behind you.'],
+  seal_door: ['good', 'Less smoke gets in through the gap.', 'A wet towel seals better than dry clothes.'],
+  go_bedroom: ['good', 'The bedroom has the phone and the window.', 'Say what you will do there in the same move.'],
   other: ['risky', 'It did not bring you closer to open air.', 'Call, seal the door, then reach the window.'],
 }
-const SCORES: Record<Ending, number> = { escaped_window: 80, rescued: 80, failed_smoke: 30, failed_fire: 10 }
 
 /** Plain review from a fixed table, for when Claude cannot be reached. */
 export function debriefOffline(history: readonly TurnRecord[], ending: Ending): Debrief {
-  const called = history.some(({ after }) => after.flags.called_rescue)
   return {
-    score: Math.min(100, SCORES[ending] + (called ? 10 : 0)),
+    ...scoreOf(history, ending),
     verdict: ending.startsWith('failed') ? 'You did not make it out this time.' : 'You made it out alive.',
     decisions: history.map(({ turn, input, action }) => {
       const [assessment, why, better] = REVIEW[action]
@@ -48,8 +50,8 @@ export function debriefOffline(history: readonly TurnRecord[], ending: Ending): 
 export async function writeDebrief(history: readonly TurnRecord[], ending: Ending, ask: Ask | null, model: string): Promise<Debrief> {
   if (!ask) return debriefOffline(history, ending)
   try {
-    const answer = await ask({ schema: DebriefSchema, model, system: SYSTEM, text: `History: ${JSON.stringify(history)}\nEnding: ${ending}` })
-    return { ...answer, score: Math.min(100, Math.max(0, Math.round(answer.score))), top_3_lessons: answer.top_3_lessons.slice(0, 3) }
+    const answer = await ask({ schema: ReviewSchema, model, system: SYSTEM, text: `History: ${JSON.stringify(history)}\nEnding: ${ending}` })
+    return { ...answer, ...scoreOf(history, ending), top_3_lessons: answer.top_3_lessons.slice(0, 3) }
   } catch (error) {
     console.warn(`Using the fixed debrief: ${String(error)}`)
     return debriefOffline(history, ending)

@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { playTurn, START } from '../src/engine/state.ts'
+import { playTurn, START, withoutTurn } from '../src/engine/state.ts'
 import type { TurnResult } from '../src/engine/state.ts'
 import { ACTIONS } from '../src/engine/types.ts'
 import type { Action, World } from '../src/engine/types.ts'
+import { roomFor, roomOf } from '../src/video/scenes.ts'
 
 const play = (...actions: Action[]): TurnResult => {
   const [first, ...rest] = actions
   return rest.reduce((result, action) => playTurn(result.world, action), playTurn(START, first!))
+}
+
+const WITH_TOWEL: World = { ...START, location: 'bathroom' }
+
+/** Every game a player can have, following the same rules as the server. */
+function everyGame(check: (result: TurnResult) => void, world: World = START, seen = new Set<string>()): void {
+  const key = JSON.stringify(world)
+  if (seen.has(key)) return
+  seen.add(key)
+  for (const action of ACTIONS) for (const goesTo of ['none', 'bathroom', 'window'] as const) {
+    if (withoutTurn(world, action, goesTo)) continue
+    const result = playTurn(world, action, null, goesTo)
+    check(result)
+    if (!result.ending && result.world.turn < 5) everyGame(check, result.world, seen)
+  }
 }
 
 describe('the clock, the fire and the smoke', () => {
@@ -18,7 +34,7 @@ describe('the clock, the fire and the smoke', () => {
     expect(play('wait', 'wait', 'wait').world.oxygen).toBe(60)
   })
   it('halves smoke damage with a wet towel, or while crawling', () => {
-    expect(play('wet_towel').world.oxygen).toBe(95)
+    expect(playTurn(WITH_TOWEL, 'wet_towel').world.oxygen).toBe(95)
     expect(play('crawl_low').world.oxygen).toBe(95)
   })
   it('never changes the state it was given', () => {
@@ -65,24 +81,68 @@ describe('endings', () => {
     expect(play('break_window', 'go_window', 'shout_help', 'wait').ending).toBe('escaped_window')
   })
   it('rescued: called, then sheltered in the bathroom with a wet towel', () => {
-    expect(play('call_rescue', 'wet_towel', 'wait', 'wait', 'wait')).toMatchObject({ ending: 'rescued', clip: 'rescued' })
+    const { world } = playTurn(play('call_rescue').world, 'wet_towel', null, 'bathroom')
+    const end = ['wait', 'wait', 'wait'].reduce((result) => playTurn(result.world, 'wait'), { world } as TurnResult)
+    expect(end).toMatchObject({ ending: 'rescued', clip: 'rescued' })
+    expect(end.world.oxygen).toBeGreaterThan(0)
+  })
+  it('rescued: at once when help is called, the smoke is kept out and the window is open or signaled', () => {
+    expect(play('call_rescue', 'seal_door', 'break_window').ending).toBe('rescued')
+    expect(play('signal_window', 'seal_door', 'call_rescue').ending).toBe('rescued')
+    const towel = playTurn(play('call_rescue').world, 'wet_towel', null, 'bathroom').world
+    expect(playTurn(towel, 'signal_window', null, 'window')).toMatchObject({ ending: 'rescued', world: { location: 'window' } })
+    expect(play('seal_door', 'break_window').ending).toBeNull()
   })
   it('films a rescue on the balcony there', () => {
     expect(play('call_rescue', 'wait', 'wait', 'break_window', 'go_window')).toMatchObject({ ending: 'rescued', clip: 'escape_window' })
   })
   it('failed_smoke: out of oxygen, or out of turns without shelter', () => {
     expect(play('wait', 'wait', 'wait', 'wait', 'wait').ending).toBe('failed_smoke')
-    expect(play('wet_towel', 'wait', 'wait', 'wait', 'wait').ending).toBe('failed_smoke')
+    expect(play('crawl_low', 'crawl_low', 'crawl_low', 'crawl_low', 'crawl_low').ending).toBe('failed_smoke')
   })
   it('failed_fire: the kitchen until the end', () => {
     expect(play('go_kitchen', 'go_kitchen', 'go_kitchen').ending).toBe('failed_fire')
   })
   it('always ends by the fifth turn, whatever the player does', () => {
-    const walk = (world: World, depth: number): void => ACTIONS.forEach((action) => {
-      const { world: next, ending } = playTurn(world, action)
-      if (depth === 5) expect(ending).not.toBeNull()
-      else if (!ending) walk(next, depth + 1)
+    everyGame(({ ending, world }) => { if (world.turn === 5) expect(ending).not.toBeNull() })
+  })
+  it('kills only without oxygen, and never tells a success and a death together', () => {
+    everyGame(({ ending, world, line, outcome }) => {
+      if (ending) expect(ending.startsWith('failed')).toBe(world.oxygen <= 0)
+      if (ending?.startsWith('failed')) {
+        expect(outcome).not.toBe('success')
+        expect(line).not.toMatch(/You have a way out|The air is cle|They found you|tears open|You soak|give your address/)
+      }
+      if (ending === 'rescued') expect(line).not.toMatch(/Nobody|does not help|do not get back up/)
     })
-    walk(START, 1)
+  })
+})
+
+describe('moves that are already done', () => {
+  const done = (world: World, action: Action) => withoutTurn(world, action)
+  it('answers "Already done" instead of taking a decision', () => {
+    expect(done(play('call_rescue').world, 'call_rescue')).toMatch(/^Already done/)
+    expect(done(playTurn(WITH_TOWEL, 'wet_towel').world, 'wet_towel')).toMatch(/^Already done/)
+    expect(done(play('break_window').world, 'break_window')).toMatch(/^Already done/)
+    expect(done(play('signal_window').world, 'signal_window')).toMatch(/^Already done/)
+    expect(done(START, 'call_rescue')).toBeNull()
+  })
+})
+
+describe('location', () => {
+  const hallway = play('go_front_door').world
+  it('never moves the player to a thing in another room', () => {
+    for (const action of ['call_rescue', 'break_window', 'open_window', 'signal_window', 'wet_towel'] as const) expect(withoutTurn(hallway, action)).toMatch(/Go there first/)
+    expect(withoutTurn(START, 'wet_towel')).toMatch(/bathroom/)
+    expect(withoutTurn(START, 'wet_towel', 'bathroom')).toBeNull()
+  })
+  it('keeps the player at the window during a call', () => {
+    expect(play('break_window', 'call_rescue').world.location).toBe('window')
+  })
+  it('reaches the balcony only through an open window', () => {
+    expect(playTurn(START, 'shout_help', null, 'balcony').world.location).toBe('bedroom')
+  })
+  it('films the room the player is in', () => {
+    everyGame(({ world, clip }) => { if (clip !== 'kitchen_danger') expect(roomFor(clip, world)).toBe(roomOf(world)) })
   })
 })

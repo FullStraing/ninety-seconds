@@ -16,7 +16,7 @@ export function Start({ onStart, error }: Props) {
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <figure className="plate">
-        <video src="/clips/intro.mp4" poster="/frames/bedroom.jpg" autoPlay muted loop playsInline aria-label="A person stands in a bedroom as smoke gathers under the ceiling" />
+        <video src="/clips/intro.mp4" poster="/posters/intro.jpg" autoPlay muted loop playsInline aria-label="A person stands in a bedroom as smoke gathers under the ceiling" />
         <figcaption><span>BEDROOM</span><span>03:12:40</span></figcaption>
       </figure>
     </main>

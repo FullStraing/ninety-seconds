@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getClip, IS_WEB_EDITION, sendMove } from './api.ts'
+import { getClip, loadPoster, IS_WEB_EDITION, sendMove } from './api.ts'
 import type { ClipView, GameView } from './api.ts'
+import { START } from '../engine/state.ts'
 import { Hud, LOW_OXYGEN } from './Hud.tsx'
 
 interface Props {
@@ -72,6 +73,7 @@ export function Game({ first, onEnd }: Props) {
       const next = await sendMove(game.id, text)
       setPhase('filming')
       const shot = await getClip(next.id, next.world.turn)
+      await loadPoster(shot.poster)
       // The outcome appears together with its clip, so the wait keeps the suspense.
       setClip({ ...shot, seconds: Math.round((Date.now() - started) / 1000) })
       setGame(next)
@@ -85,10 +87,10 @@ export function Game({ first, onEnd }: Props) {
 
   return (
     <main className={`game ${world.oxygen < LOW_OXYGEN ? 'is-choking' : ''}`}>
-      <Hud world={world} />
+      <Hud world={world} before={history.at(-2)?.after ?? START} />
       <section className="stage">
         <figure className={`plate ${busy ? 'is-waiting' : ''}`}>
-          <video key={clip?.url ?? 'intro'} src={clip?.url ?? '/clips/intro.mp4'} autoPlay muted playsInline aria-label={last?.line ?? 'You wake up to smoke'} />
+          <video key={clip?.url ?? 'intro'} src={clip?.url ?? '/clips/intro.mp4'} poster={clip?.poster ?? '/posters/intro.jpg'} autoPlay muted playsInline aria-label={last?.line ?? 'You wake up to smoke'} />
           {busy && !IS_WEB_EDITION && (
             <div className="waiting" role="status">
               <b>{phase === 'reading' ? 'DECIDING WHAT HAPPENS' : 'FASTPAN2 IS FILMING IT'}</b>

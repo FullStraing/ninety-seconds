@@ -16,8 +16,8 @@ async function play(...moves: string[]) {
 }
 
 describe('the web edition', () => {
-  it('has a file for every stored clip', async () => {
-    await Promise.all([...CLIP_KEYS, ...VARIANTS].map((name) => access(`public/clips/${name}.mp4`)))
+  it('has a file and a poster for every stored clip', async () => {
+    await Promise.all([...CLIP_KEYS, ...VARIANTS].map((name) => Promise.all([access(`public/clips/${name}.mp4`), access(`public/posters/${name}.jpg`)])))
   })
   it('stays in the room the player is in', async () => {
     expect((await play('take the stairs', 'crawl', 'wait')).clips).toEqual(['/clips/blocked_door.mp4', '/clips/crawl_low-hallway.mp4', '/clips/wait-hallway.mp4'])

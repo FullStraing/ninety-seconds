@@ -44,6 +44,9 @@ export function Debrief({ game, onAgain }: Props) {
       {error && <p className="error" role="alert">{error}</p>}
       {review && (
         <>
+          <ul className="parts" aria-label="How the score adds up">
+            {review.score_parts.map(({ label, points, max }) => <li key={label}><span>{label}</span><b>{points}/{max}</b></li>)}
+          </ul>
           <table>
             <thead><tr><th>#</th><th>You did</th><th>Assessment</th><th>Why</th><th>Better</th></tr></thead>
             <tbody>
