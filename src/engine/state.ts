@@ -182,18 +182,25 @@ function tell({ line, outcome }: Effect, ending: Ending | null): Pick<TurnResult
   return { line: last, outcome: survived ? 'success' : 'dangerous' }
 }
 
+/** How a move is made: extra seconds, and how much of the smoke is breathed in. */
+export interface Pace {
+  readonly seconds: number
+  readonly smoke: number
+}
+const STEADY: Pace = { seconds: 0, smoke: 1 }
+
 /** The only place where the world changes. Takes a state and returns the next one. */
-export function playTurn(world: World, action: Action, complication: Complication | null = null, goesTo: Place = 'none'): TurnResult {
+export function playTurn(world: World, action: Action, complication: Complication | null = null, goesTo: Place = 'none', pace: Pace = STEADY): TurnResult {
   const there = arrive(world, action, goesTo)
   const effect = effectOf(there, action)
   const turn = world.turn + 1
   const moved: World = { ...world, location: effect.location ?? there.location, flags: { ...world.flags, ...effect.flags } }
-  const damage = smokeDamage(moved, effect.smokeFactor ?? 1) + (effect.damage ?? 0) + (complication?.oxygen ?? 0)
+  const damage = smokeDamage(moved, (effect.smokeFactor ?? 1) * pace.smoke) + (effect.damage ?? 0) + (complication?.oxygen ?? 0)
   const fire = world.fire_level + (turn % 2 === 0 ? 1 : 0)
   const played: World = {
     ...moved,
     turn,
-    time_left_sec: Math.max(0, world.time_left_sec - (effect.seconds ?? TURN_SECONDS)),
+    time_left_sec: Math.max(0, world.time_left_sec - (effect.seconds ?? TURN_SECONDS) - pace.seconds),
     oxygen: Math.max(0, Math.round(world.oxygen - damage)),
     fire_level: fire,
     smoke_level: fire,

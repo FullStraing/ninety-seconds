@@ -14,13 +14,13 @@ import { createGames } from '../src/server/game.ts'
 import type { SimulationRequest } from '../src/video/types.ts'
 
 const move = (id: string, place: string, needs: string[] = [], moves_to: string | null = null, cost = 0): Move =>
-  ({ id, does: `do ${id}`, place, needs, moves_to, cost, stops_danger: id === 'flip_breaker', success: `${id} works.`, blocked: `${id} is blocked.`, way: 'walks to the wall', attempt: `tries ${id}`, shows: `finishes ${id}`, shows_blocked: `fails ${id}` })
+  ({ id, strategy: id === 'pull_door' ? 'fast' : id === 'shout' ? 'creative' : 'safe', headline: `Do ${id}`, delay: 0, unlocks: null, arrives: null, does: `do ${id}`, place, needs, moves_to, cost, stops_danger: id === 'flip_breaker', success: `${id} works.`, blocked: `${id} is blocked.`, way: 'walks to the wall', attempt: `tries ${id}`, shows: `finishes ${id}`, shows_blocked: `fails ${id}` })
 const story: Story = {
   title: 'Dark Desk', premise: 'The power fails.', goal: 'Get out.', gauge: 'BATTERY',
   danger_at: 'hall', danger_starts: 'The lamp bursts in sparks', danger_grows: 'The sparks spread', danger_goes_on: 'sparks keep falling from the lamp',
   places: [
-    { id: 'hall', photo: 1, name: 'Hall', look: 'A hall.' },
-    { id: 'kitchen', photo: 3, name: 'Kitchen', look: 'A kitchen.' },
+    { id: 'hall', photo: 1, name: 'Hall', air: null, look: 'A hall.' },
+    { id: 'kitchen', photo: 3, name: 'Kitchen', air: null, look: 'A kitchen.' },
   ],
   moves: [move('to_kitchen', 'hall', [], 'kitchen'), move('to_hall', 'kitchen', [], 'hall'), move('flip_breaker', 'kitchen'), move('open_door', 'hall', ['flip_breaker']), move('pull_door', 'hall', [], null, 20), move('shout', 'hall')],
   win: ['open_door'], win_line: 'You are out.', lose_line: 'The light dies.', win_shows: 'walks out', lose_shows: 'sits down in the dark',
@@ -115,11 +115,11 @@ describe('a level over HTTP', () => {
     const id = await build()
     await app.request(`/api/levels/${id}/clips/0`)
     const seen = ((await (await post(`/api/levels/${id}/futures`, { text: 'pull_door' })).json()) as { data: LevelSummary }).data.game
-    expect(seen).toMatchObject({ world: { turn: 0, time: 90, gauge: 100 }, preview: { number: 1, worked: true, after: { turn: 1, gauge: 72 } } })
+    expect(seen).toMatchObject({ world: { turn: 0, time: 90, gauge: 100 }, previews: [{ number: 1, worked: true, after: { turn: 1, gauge: 72 } }] })
     expect(await (await app.request(`/api/levels/${id}/futures/1`)).json()).toMatchObject({ data: { url: `/api/levels/${id}/futures/1/video` } })
     expect((await post(`/api/levels/${id}/futures`, { text: 'shout' })).status).toBe(409)
     const back = ((await (await post(`/api/levels/${id}/discard`, {})).json()) as { data: LevelSummary }).data.game
-    expect(back).toMatchObject({ preview: null, history: [], world: { turn: 0, time: 85, gauge: 100 }, futures: [{ choice: 'discarded', at: 90 }] })
+    expect(back).toMatchObject({ previews: [], history: [], world: { turn: 0, time: 85, gauge: 100 }, futures: [{ choice: 'discarded', at: 90 }] })
     await turn(id, 'shout')
     await app.request(`/api/levels/${id}/clips/1`)
     expect(simulate).toHaveBeenCalledTimes(3) // the opening, the future turned down and the one taken: nothing filmed twice
@@ -141,6 +141,44 @@ describe('a level over HTTP', () => {
     const id = await build()
     expect((await turn(id, 'something odd')).status).toBe(200)
     expect(await (await app.request(`/api/levels/${id}/clips/1`)).json()).toMatchObject({ data: { url: null } })
+  })
+  it('films several futures side by side from the same frame, and reports a refused one alone', async () => {
+    const { app, post, build, read, simulate } = await setup()
+    const id = await build()
+    await app.request(`/api/levels/${id}/clips/0`)
+    const answer = await post(`/api/levels/${id}/futures`, { texts: ['pull_door', 'fly', 'shout', ''] })
+    expect(answer.status).toBe(200)
+    const seen = ((await answer.json()) as { data: LevelSummary }).data.game
+    expect(seen).toMatchObject({
+      world: { turn: 0, time: 90 },
+      previews: [{ number: 1, input: 'pull_door', after: { gauge: 72 } }, { number: 2, input: 'shout', after: { gauge: 92 } }],
+      refused: [{ input: 'fly', error: expect.stringContaining('could not') }],
+    })
+    for (const number of [1, 2]) expect(await (await app.request(`/api/levels/${id}/futures/${number}`)).json()).toMatchObject({ data: { url: `/api/levels/${id}/futures/${number}/video` } })
+    expect(simulate).toHaveBeenCalledTimes(3) // the opening and two futures: the refused one is not filmed
+    expect(simulate.mock.calls[2]?.[0].image?.bytes).toEqual(simulate.mock.calls[1]?.[0].image?.bytes)
+    expect((await post(`/api/levels/${id}/commit`, {})).status).toBe(409) // which one?
+    expect((await post(`/api/levels/${id}/commit`, { number: 7 })).status).toBe(404)
+    expect((await post(`/api/levels/${id}/commit`, { number: 2 })).status).toBe(200)
+    await app.request(`/api/levels/${id}/clips/1`)
+    expect(simulate).toHaveBeenCalledTimes(3) // DO IT films nothing again
+    expect((await read(id)).game).toMatchObject({
+      previews: [], refused: [], world: { turn: 1, gauge: 92, done: ['shout'] },
+      futures: [{ number: 1, choice: 'discarded', dangerous: false, turn: null }, { number: 2, choice: 'taken', turn: 1 }],
+    })
+    expect(await (await app.request(`/api/levels/${id}/clips/1`)).json()).toMatchObject({ data: { url: `/api/levels/${id}/clips/1/video` } })
+  })
+  it('turns down every future for 5 seconds once, and refuses when no option is left', async () => {
+    const { post, build, read } = await setup()
+    const id = await build()
+    expect((await post(`/api/levels/${id}/futures`, { texts: ['fly', 'fly'] })).status).toBe(422)
+    expect((await post(`/api/levels/${id}/futures`, { texts: ['a', 'b', 'c', 'd'] })).status).toBe(400)
+    const twice = ((await (await post(`/api/levels/${id}/futures`, { texts: ['shout', 'shout'] })).json()) as { data: LevelSummary }).data.game
+    expect(twice).toMatchObject({ previews: [{ input: 'shout' }], refused: [{ input: 'shout', error: expect.stringMatching(/^Same future/) }] })
+    await post(`/api/levels/${id}/discard`, {})
+    await post(`/api/levels/${id}/futures`, { texts: ['pull_door', 'shout', 'to_kitchen'] })
+    expect((await (await post(`/api/levels/${id}/discard`, {})).json()) as { data: LevelSummary }).toMatchObject({ data: { game: { previews: [], world: { turn: 0, time: 80 } } } })
+    expect((await read(id)).game?.futures.map(({ number, choice }) => [number, choice])).toEqual([[1, 'discarded'], [2, 'discarded'], [3, 'discarded'], [4, 'discarded']])
   })
   it('refuses files that are not photos', async () => {
     const { app, post } = await setup()

@@ -7,12 +7,12 @@ import { z } from 'zod'
 import { stillFrom } from '../video/ffmpeg.ts'
 import { LevelError } from '../level/service.ts'
 import { GameError } from './game.ts'
+import { ChoiceSchema, OptionsSchema } from './schemas.ts'
 import type { Games } from './game.ts'
 import type { Levels } from '../level/service.ts'
 import type { ShotResult } from '../video/fastpan.ts'
 import { addLevelRoutes } from './levels.ts'
 
-const TurnSchema = z.object({ text: z.string().trim().min(1, 'Type what you do').max(200, 'Keep it under 200 characters') })
 const TurnNumber = z.coerce.number().int().min(1).max(5)
 const FutureNumber = z.coerce.number().int().min(1).max(1000)
 
@@ -62,12 +62,18 @@ export function createApp(games: Games, levels: Levels | null = null): Hono {
 
   /** SEE THE FUTURE: decides and films what would happen. The game does not change. */
   app.post('/api/games/:id/futures', bodyLimit({ maxSize: 4096 }), async (c) => {
-    const input = TurnSchema.safeParse(await c.req.json().catch(() => null))
+    const input = OptionsSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Type what you want to do' }, 400)
-    return c.json({ success: true, data: await games.preview(c.req.param('id'), input.data.text) })
+    return c.json({ success: true, data: await games.preview(c.req.param('id'), input.data) })
   })
-  /** DO IT and CHANGE MY MIND. */
-  app.post('/api/games/:id/commit', (c) => c.json({ success: true, data: games.commit(c.req.param('id')) }))
+  /** SHOW ME THREE FUTURES, once in a game. */
+  app.post('/api/games/:id/three', (c) => c.json({ success: true, data: games.three(c.req.param('id')) }))
+  /** DO IT on one of the futures, and CHANGE MY MIND on all of them. */
+  app.post('/api/games/:id/commit', bodyLimit({ maxSize: 1024 }), async (c) => {
+    const choice = ChoiceSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!choice.success) return c.json({ success: false, error: 'Choose a future.' }, 400)
+    return c.json({ success: true, data: games.commit(c.req.param('id'), choice.data.number) })
+  })
   app.post('/api/games/:id/discard', (c) => c.json({ success: true, data: games.discard(c.req.param('id')) }))
 
   addClipRoutes(app, '/api/games/:id/clips/:turn', TurnNumber, (id, turn) => games.clip(id, turn))

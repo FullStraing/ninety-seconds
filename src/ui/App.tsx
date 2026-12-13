@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { startGame } from './api.ts'
+import { startExample, startGame } from './api.ts'
 import type { GameView, LevelSummary } from './api.ts'
 import { Create } from './Create.tsx'
 import { Debrief } from './Debrief.tsx'
@@ -23,13 +23,22 @@ export function App() {
     }
   }
 
+  async function example(name: string) {
+    setError(null)
+    try {
+      setScreen({ name: 'level', level: await startExample(name) })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The level could not start.')
+    }
+  }
+
   const play = useCallback((level: LevelSummary) => setScreen({ name: 'level', level }), [])
   const create = () => setScreen({ name: 'create' })
   const home = () => setScreen({ name: 'start' })
 
   if (screen.name === 'create') return <Create onReady={play} onBack={home} />
   if (screen.name === 'level') return <LevelGame key={screen.level.id} first={screen.level} onNew={create} onHome={home} />
-  if (screen.name === 'start') return <Start onStart={begin} onCreate={create} error={error} />
+  if (screen.name === 'start') return <Start onStart={begin} onCreate={create} onExample={example} error={error} />
   if (screen.name === 'debrief') return <Debrief game={screen.game} onAgain={begin} />
   return <Game key={screen.game.id} first={screen.game} onEnd={(game) => setScreen({ name: 'debrief', game })} />
 }

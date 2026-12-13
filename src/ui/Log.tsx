@@ -10,11 +10,11 @@ export function Log({ game }: { readonly game: GameView }) {
         <li><time>T-90</time><p>You wake up to smoke. The kitchen next to the front door is on fire.</p></li>
         {game.futures.map(({ number, at, input, choice, turn }) => {
           const record = turn === null ? undefined : turns.get(turn)
-          if (choice === 'discarded' || !record) {
+          if (choice !== 'taken' || !record) {
             return (
               <li key={`future-${number}`} className="is-discarded">
                 <time>T-{String(at).padStart(2, '0')}</time>
-                <p>You saw the future: {input}. You changed your mind.</p>
+                <p>{choice === 'unlived' ? `Future not lived: ${input.toLowerCase()}.` : `You saw the future: ${input}. You changed your mind.`}</p>
               </li>
             )
           }

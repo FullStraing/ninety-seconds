@@ -1,7 +1,10 @@
 import type { Ask } from '../llm/types.ts'
+import { MAX_FUTURES, refusalOf } from '../server/game.ts'
+import type { Refused } from '../server/game.ts'
 import type { Simulator } from '../video/types.ts'
 import { PhotoError, readMove, writeStory } from './author.ts'
-import { freeAnswer, playMove, solve, startOf } from './engine.ts'
+import type { Strategy, ThreeFutures } from '../engine/strategies.ts'
+import { freeAnswer, playMove, solve, startOf, threeFrom } from './engine.ts'
 import { createLevelFilm } from './film.ts'
 import type { LevelClip, LevelFilm, LevelView } from './film.ts'
 import { MAX_TURNS, THINK_SECONDS } from './types.ts'
@@ -42,7 +45,9 @@ export interface LevelFuture {
   readonly line: string
   /** It would not have worked, or it would have lost the game. */
   readonly dangerous: boolean
-  readonly choice: 'taken' | 'discarded'
+  /** unlived: one of the three futures that the player did not choose. */
+  readonly choice: 'taken' | 'discarded' | 'unlived'
+  readonly strategy: Strategy | null
   readonly turn: number | null
 }
 /** The future the player is watching. Nothing in it has happened yet. */
@@ -54,9 +59,15 @@ export interface LevelPreview {
   readonly dangerous: boolean
   readonly after: LevelWorld
   readonly ending: LevelEnding | null
+  /** Set when the game proposed this future itself. */
+  readonly strategy: Strategy | null
 }
 interface Play {
   readonly story: Story
+  /** The player's photos by place, as they were before anything was filmed. */
+  readonly photos: Readonly<Record<string, Uint8Array>>
+  /** THREE FUTURES can be used once in a game. */
+  readonly three: ThreeFutures
   readonly world: LevelWorld
   readonly history: readonly LevelRecord[]
   readonly ending: LevelEnding | null
@@ -65,9 +76,11 @@ interface Play {
   /** One clip per future watched, taken or not. */
   readonly futureClips: readonly Promise<LevelClip>[]
   readonly futures: readonly LevelFuture[]
-  readonly preview: LevelPreview | null
-  /** The game as it would be after DO IT, with the clip already filmed. */
-  readonly pending: Play | null
+  /** The futures the player is comparing, all from the same present. Empty while proposing. */
+  readonly previews: readonly LevelPreview[]
+  readonly refused: readonly Refused[]
+  /** One per preview: the game as it would be after DO IT, with the clip already filmed. */
+  readonly pending: readonly Play[]
 }
 interface Level {
   readonly state: 'writing' | 'ready' | 'failed'
@@ -91,8 +104,10 @@ export interface LevelSummary {
     readonly history: readonly LevelRecord[]
     readonly ending: LevelEnding | null
     readonly solution: readonly string[] | null
-    readonly preview: LevelPreview | null
+    readonly previews: readonly LevelPreview[]
+    readonly refused: readonly Refused[]
     readonly futures: readonly LevelFuture[]
+    readonly three: ThreeFutures
   } | null
 }
 
@@ -112,7 +127,7 @@ export function createLevels(deps: LevelDeps) {
     const frames = Object.fromEntries(story.places.flatMap(({ id: place, photo }) => { const bytes = photos[photo - 1]; return bytes ? [[place, bytes]] : [] }))
     const view: LevelView = { place: world.place, frames, visited: [] }
     const intro = film.opening(story, view, clipPath(id, 0))
-    return { story, world, history: [], ending: null, clips: [intro], futureClips: [], futures: [], preview: null, pending: null }
+    return { story, photos: frames, three: 'ready', world, history: [], ending: null, clips: [intro], futureClips: [], futures: [], previews: [], refused: [], pending: [] }
   }
 
   async function write(id: string, photos: readonly Uint8Array[], idea: string): Promise<void> {
@@ -126,11 +141,23 @@ export function createLevels(deps: LevelDeps) {
     }
   }
 
-  /** Answers at once. The level is written in the background. */
-  function create(photos: readonly Uint8Array[], idea: string): LevelSummary {
+  /** Makes room for a level and gives it an id. */
+  function reserve(): string {
     const oldest = levels.size >= MAX_LEVELS ? levels.keys().next().value : undefined
     if (oldest) levels.delete(oldest)
-    const id = crypto.randomUUID()
+    return crypto.randomUUID()
+  }
+
+  /** Starts a level whose story was written before. Every clip is still filmed now. */
+  function start(story: Story, photos: readonly Uint8Array[]): LevelSummary {
+    const id = reserve()
+    levels.set(id, { state: 'ready', error: null, busy: false, play: open(id, story, photos) })
+    return summary(id)
+  }
+
+  /** Answers at once. The level is written in the background. */
+  function create(photos: readonly Uint8Array[], idea: string): LevelSummary {
+    const id = reserve()
     levels.set(id, { state: 'writing', error: null, busy: false, play: null })
     void write(id, photos, idea)
     return summary(id)
@@ -139,37 +166,57 @@ export function createLevels(deps: LevelDeps) {
   function summary(id: string): LevelSummary {
     const { state, error, play } = find(id)
     if (!play) return { id, state, error, game: null }
-    const { story, world, history, ending, preview, futures } = play
+    const { story, world, history, ending, previews, refused, futures, three } = play
     return {
       id, state, error,
       game: {
-        title: story.title, premise: story.premise, goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, preview, futures,
+        title: story.title, premise: story.premise, goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, previews, refused, futures, three,
         places: Object.fromEntries(story.places.map((place) => [place.id, place.name])),
         solution: ending ? (solve(story)?.map(({ does }) => does) ?? null) : null,
       },
     }
   }
 
-  /** Reads the move, decides it and films it from the frame the player is looking at. The game does not change yet. */
-  async function decide(id: string, play: Play, input: string): Promise<Play> {
-    const { story, world, history, clips, futureClips } = play
+  /** Reads one move and decides what would happen. Nothing is filmed and the game does not change. */
+  async function judge(play: Play, input: string) {
+    const { story, world, history } = play
     const reading = await readMove(input, story, world, history.map(({ line }) => line), deps.ask, deps.fastModel)
     if (reading.refuse) throw new LevelError('A real person here could not or should not do that. Choose something else.', 422)
     const move = story.moves.find(({ id: key }) => key === reading.move) ?? null
     const free = move && freeAnswer(story, world, move)
     if (free) throw new LevelError(free, 422)
-    const result = playMove(story, world, move, reading.other_line)
+    return { input, reading, move, result: playMove(story, world, move, reading.other_line) }
+  }
+  type Judged = Pick<Awaited<ReturnType<typeof judge>>, 'input' | 'move' | 'result'> & { readonly reading: { readonly attempt: string }; readonly strategy?: Strategy }
+
+  /** Films one decided move from the frame the player is looking at, so every future branches from the same present. */
+  function shoot(id: string, play: Play, { input, reading, move, result, strategy }: Judged, number: number) {
+    const { story, world, history, clips } = play
     const own = !move ? 'looks around, and nothing changes' : result.worked ? move.shows : move.shows_blocked
     const shown = result.ending === 'won' ? `${own}, then ${story.win_shows}` : result.ending === 'lost' ? story.lose_shows : own
     const before = clips.at(-1)
     if (!before) throw new Error('The level has no opening clip')
-    const number = futureClips.length + 1
-    // Every future starts from the present, so two futures watched in a row branch from the same frame.
-    const clip = before.then(({ view }) => film.turn({ story, view, place: result.world.place, way: move?.way ?? null, attempt: reading.attempt || move?.attempt || 'looks around', result: shown, isLast: result.ending !== null, before: world.done, after: result.world.done, path: clipPath(id, `future-${number}`) }))
+    const clip = before.then(({ view }) => film.turn({ story, view, place: result.world.place, way: move?.way ?? null, attempt: reading.attempt || move?.attempt || 'looks around', arrives: move?.arrives ?? null, result: shown, isLast: result.ending !== null, before: world.done, after: result.world.done, path: clipPath(id, `future-${number}`) }))
     const record: LevelRecord = { turn: result.world.turn, input, line: result.line, worked: result.worked, after: result.world }
-    const preview: LevelPreview = { number, input, line: result.line, worked: result.worked, dangerous: !result.worked || result.ending === 'lost', after: result.world, ending: result.ending }
-    const pending: Play = { ...play, world: result.world, history: [...history, record], ending: result.ending, clips: [...clips, clip], preview: null, pending: null }
-    return { ...play, futureClips: [...futureClips, clip], preview, pending }
+    const preview: LevelPreview = { number, input, line: result.line, worked: result.worked, dangerous: !result.worked || result.ending === 'lost', after: result.world, ending: result.ending, strategy: strategy ?? null }
+    const pending: Play = { ...play, three: play.three === 'choosing' ? 'used' : play.three, world: result.world, history: [...history, record], ending: result.ending, clips: [...clips, clip], previews: [], refused: [], pending: [] }
+    return { preview, pending, clip }
+  }
+
+  /** Reads every move from the same world and films the ones that can be played, side by side. A refused one is reported alone. */
+  async function decide(id: string, play: Play, inputs: readonly string[]): Promise<Play> {
+    const answers = await Promise.all(inputs.map((input) => judge(play, input).then((option) => ({ input, option }), (error: unknown) => {
+      if (error instanceof LevelError) return { input, error: error.message }
+      throw error
+    })))
+    const { valid, refused } = answers.reduce<{ readonly valid: readonly Judged[]; readonly refused: readonly Refused[] }>((sorted, answer) => {
+      if (!('option' in answer)) return { ...sorted, refused: [...sorted.refused, answer] }
+      const same = sorted.valid.find(({ move }) => move?.id === answer.option.move?.id)
+      return same ? { ...sorted, refused: [...sorted.refused, { input: answer.input, error: `Same future as "${same.input}". Choose something else.` }] } : { ...sorted, valid: [...sorted.valid, answer.option] }
+    }, { valid: [], refused: [] })
+    if (valid.length === 0) throw new LevelError(refusalOf(refused), 422)
+    const shots = valid.map((option, index) => shoot(id, play, option, play.futureClips.length + 1 + index))
+    return { ...play, futureClips: [...play.futureClips, ...shots.map(({ clip }) => clip)], previews: shots.map(({ preview }) => preview), refused, pending: shots.map(({ pending }) => pending) }
   }
 
   function playing(id: string): { readonly level: Level; readonly play: Play } {
@@ -181,12 +228,14 @@ export function createLevels(deps: LevelDeps) {
   }
 
   /** SEE THE FUTURE. */
-  async function preview(id: string, input: string): Promise<LevelSummary> {
+  async function preview(id: string, options: string | readonly string[]): Promise<LevelSummary> {
     const { level, play } = playing(id)
-    if (play.pending) throw new LevelError('Decide on the future you are watching first.', 409)
+    if (play.pending.length > 0) throw new LevelError('Decide on the future you are watching first.', 409)
+    const inputs = typeof options === 'string' ? [options] : options
+    if (inputs.length === 0 || inputs.length > MAX_FUTURES) throw new LevelError(`Propose 1 to ${MAX_FUTURES} actions.`, 422)
     levels.set(id, { ...level, busy: true })
     try {
-      levels.set(id, { ...level, play: await decide(id, play, input) })
+      levels.set(id, { ...level, play: await decide(id, play, inputs) })
       return summary(id)
     } catch (error) {
       levels.set(id, level)
@@ -194,28 +243,57 @@ export function createLevels(deps: LevelDeps) {
     }
   }
 
-  function decided(id: string, choose: (play: Play, pending: Play, seen: LevelPreview) => Play): LevelSummary {
+  /** SHOW ME THREE FUTURES: one move for each strategy, decided by the rules and filmed at once. The game does not change yet. */
+  function foresee(id: string): LevelSummary {
     const { level, play } = playing(id)
-    const { pending, preview: seen } = play
-    if (!pending || !seen) throw new LevelError('There is no future to decide on. Propose an action first.', 409)
-    levels.set(id, { ...level, play: choose(play, pending, seen) })
+    if (play.pending.length > 0) throw new LevelError('Decide on the future you are watching first.', 409)
+    if (play.three !== 'ready') throw new LevelError('You have already used your three futures.', 409)
+    const { story, world } = play
+    const found = threeFrom(story, world)
+    if (found.length < MAX_FUTURES) throw new LevelError('There are not three ways to act from here. Keep it for another moment.', 409)
+    const choosing: Play = { ...play, three: 'choosing' }
+    const shots = found.map(({ strategy, move }, index) => shoot(id, choosing, {
+      input: move.headline, move, strategy, reading: { attempt: move.attempt }, result: playMove(story, world, move),
+    }, play.futureClips.length + 1 + index))
+    levels.set(id, { ...level, play: { ...choosing, futureClips: [...play.futureClips, ...shots.map(({ clip }) => clip)], previews: shots.map(({ preview: seen }) => seen), refused: [], pending: shots.map(({ pending }) => pending) } })
     return summary(id)
   }
+
+  function deciding(id: string) {
+    const { level, play } = playing(id)
+    if (play.pending.length === 0 || play.previews.length === 0) throw new LevelError('There is no future to decide on. Propose an action first.', 409)
+    return { level, play }
+  }
   const watched = (seen: LevelPreview, at: number, choice: LevelFuture['choice'], turn: number | null): LevelFuture =>
-    ({ number: seen.number, at, input: seen.input, line: seen.line, dangerous: seen.dangerous, choice, turn })
+    ({ number: seen.number, at, input: seen.input, line: seen.line, dangerous: seen.dangerous, choice, strategy: seen.strategy, turn })
+  /** Every future watched in this turn and not taken, for the log and the report. */
+  const turnedDown = (play: Play, taken: number | null): readonly LevelFuture[] =>
+    play.previews.filter(({ number }) => number !== taken).map((seen) => watched(seen, play.world.time, seen.strategy ? 'unlived' : 'discarded', null))
 
-  /** DO IT: the future becomes the present, with the clip already filmed. */
-  const commit = (id: string): LevelSummary => decided(id, (play, pending, seen) =>
-    ({ ...pending, futureClips: play.futureClips, futures: [...play.futures, watched(seen, play.world.time, 'taken', pending.world.turn)] }))
+  /** DO IT on one future: it becomes the present, with the clip already filmed. The others are turned down. */
+  function commit(id: string, number?: number): LevelSummary {
+    const { level, play } = deciding(id)
+    if (number === undefined && play.previews.length > 1) throw new LevelError('Choose which future to do.', 409)
+    const index = number === undefined ? 0 : play.previews.findIndex((seen) => seen.number === number)
+    const seen = play.previews[index]
+    const pending = play.pending[index]
+    if (!seen || !pending) throw new LevelError('No such future to do.', 404)
+    const futures = [...play.futures, ...turnedDown(play, seen.number), watched(seen, play.world.time, 'taken', pending.world.turn)]
+    levels.set(id, { ...level, play: { ...pending, futureClips: play.futureClips, futures } })
+    return summary(id)
+  }
 
-  /** CHANGE MY MIND: the future is thrown away. The present goes on from the same frame, a little later. */
-  const discard = (id: string): LevelSummary => decided(id, (play, _pending, seen) => {
+  /** CHANGE MY MIND: every future is thrown away. The present goes on from the same frame, a little later. */
+  function discard(id: string): LevelSummary {
+    const { level, play } = deciding(id)
+    if (play.three === 'choosing') throw new LevelError('Choose one of the three futures. The other two will never happen.', 409)
     const time = Math.max(0, play.world.time - THINK_SECONDS)
-    return {
-      ...play, world: { ...play.world, time }, ending: time === 0 ? 'lost' : null, preview: null, pending: null,
-      futures: [...play.futures, watched(seen, play.world.time, 'discarded', null)],
-    }
-  })
+    levels.set(id, {
+      ...level,
+      play: { ...play, world: { ...play.world, time }, ending: time === 0 ? 'lost' : null, previews: [], refused: [], pending: [], futures: [...play.futures, ...turnedDown(play, null)] },
+    })
+    return summary(id)
+  }
 
   async function futureClip(id: string, number: number): Promise<LevelClip> {
     const found = find(id).play?.futureClips[number - 1]
@@ -229,6 +307,13 @@ export function createLevels(deps: LevelDeps) {
     return found
   }
 
-  return { create, summary, preview, commit, discard, clip, futureClip }
+  /** The photo of a place, shown while a clip is being filmed. */
+  function photo(id: string, place: string): Uint8Array {
+    const found = find(id).play?.photos[place]
+    if (!found) throw new LevelError('No such photo.', 404)
+    return found
+  }
+
+  return { create, start, summary, photo, foresee, preview, commit, discard, clip, futureClip }
 }
 export type Levels = ReturnType<typeof createLevels>

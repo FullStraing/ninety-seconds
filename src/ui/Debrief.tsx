@@ -48,6 +48,7 @@ export function Debrief({ game, onAgain }: Props) {
             {review.score_parts.map(({ label, points, max }) => <li key={label}><span>{label}</span><b>{points}/{max}</b></li>)}
           </ul>
           <p className="futures-stat">Futures checked: {review.futures_checked}. Disasters avoided: {review.disasters_avoided}.</p>
+          {review.three && <p className="three-note"><b>Futures seen: {review.three.seen}. Future lived: {review.three.lived.toLowerCase()}.</b> {review.three.note}</p>}
           <table>
             <thead><tr><th>#</th><th>You did</th><th>Assessment</th><th>Why</th><th>Better</th></tr></thead>
             <tbody>

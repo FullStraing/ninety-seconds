@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { noteOn } from '../engine/strategies.ts'
 import { DRAIN, MAX_TURNS, THINK_SECONDS, TURN_SECONDS } from '../level/types.ts'
-import { doLevelFuture, dropLevelFuture, getLevelClip, getLevelFutureClip, loadPoster, seeLevelFuture } from './api.ts'
+import { doLevelFuture, dropLevelFuture, getLevelClip, getLevelFutureClip, levelPhoto, loadPoster, seeLevelFuture, seeThreeLevel } from './api.ts'
 import type { LevelClipView, LevelSummary } from './api.ts'
 import { Gauge, LOW_OXYGEN } from './Hud.tsx'
 import { useStopwatch } from './useStopwatch.ts'
+import { Smoke, ThreeFutures, ThreeFuturesButton } from './ThreeFutures.tsx'
+import { Compare, filled, NotFilmed, Propose } from './Futures.tsx'
 
 interface Props {
   readonly first: LevelSummary
@@ -14,6 +17,7 @@ interface Props {
 /** opening: the danger starts in the player's photo. propose, then reading and filming the future, then decide. */
 type Phase = 'opening' | 'propose' | 'reading' | 'filming' | 'decide' | 'deciding'
 type Game = NonNullable<LevelSummary['game']>
+type Seen = Game['previews'][number]
 
 const waitFor = async (clip: Promise<LevelClipView>): Promise<LevelClipView> => {
   const shot = await clip
@@ -31,8 +35,8 @@ function LevelLog({ game }: { readonly game: Game }) {
         <li><time>T-{MAX_TURNS * TURN_SECONDS}</time><p>{game.premise}</p></li>
         {game.futures.map(({ number, at, input, choice, turn }) => {
           const record = turn === null ? undefined : turns.get(turn)
-          if (choice === 'discarded' || !record) {
-            return <li key={`future-${number}`} className="is-discarded"><time>T-{String(at).padStart(2, '0')}</time><p>You saw the future: {input}. You changed your mind.</p></li>
+          if (choice !== 'taken' || !record) {
+            return <li key={`future-${number}`} className="is-discarded"><time>T-{String(at).padStart(2, '0')}</time><p>{choice === 'unlived' ? `Future not lived: ${input.toLowerCase()}.` : `You saw the future: ${input}. You changed your mind.`}</p></li>
           }
           return <li key={`turn-${record.turn}`} className={record.worked ? 'is-success' : 'is-blocked'}><time>T-{String(record.after.time).padStart(2, '0')}</time><p><q>{input}</q>{record.line}</p></li>
         })}
@@ -46,14 +50,19 @@ export function LevelGame({ first, onNew, onHome }: Props) {
   const [level, setLevel] = useState(first)
   const [phase, setPhase] = useState<Phase>('opening')
   const [present, setPresent] = useState<LevelClipView | null>(null)
-  const [future, setFuture] = useState<LevelClipView | null>(null)
+  /** One clip per future the player is comparing. */
+  const [futures, setFutures] = useState<readonly LevelClipView[]>([])
+  /** The three futures, in the order their films are ready. */
+  const [three, setThree] = useState<readonly (LevelClipView & { readonly number: number })[]>([])
   const [change, setChange] = useState(`-${DRAIN}% every move`)
-  const [move, setMove] = useState('')
+  const [moves, setMoves] = useState<readonly string[]>([''])
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const filming = phase === 'opening' || phase === 'reading' || phase === 'filming'
   const busy = filming || phase === 'deciding'
-  const waited = useStopwatch(filming)
+  const choosing = level.game?.three === 'choosing'
+  const waited = useStopwatch(filming || (choosing && three.length < (level.game?.previews.length ?? 0)))
+  const asked = filled(moves)
 
   useEffect(() => {
     let current = true
@@ -71,16 +80,16 @@ export function LevelGame({ first, onNew, onHome }: Props) {
 
   async function see(event: FormEvent) {
     event.preventDefault()
-    const text = move.trim()
-    if (!text || phase !== 'propose') return
+    if (asked.length === 0 || phase !== 'propose') return
     setError(null)
     setPhase('reading')
     try {
-      const next = await seeLevelFuture(level.id, text)
-      const seen = next.game?.preview
-      if (!seen) throw new Error('No future came back. Try again.')
+      const next = await seeLevelFuture(level.id, asked)
+      const seen = next.game?.previews ?? []
+      if (seen.length === 0) throw new Error('No future came back. Try again.')
       setPhase('filming')
-      setFuture(await waitFor(getLevelFutureClip(next.id, seen.number)))
+      // All futures are filmed at the same time from the same frame, and appear together.
+      setFutures(await Promise.all(seen.map(({ number }) => waitFor(getLevelFutureClip(next.id, number)))))
       setLevel(next)
       setPhase('decide')
     } catch (cause) {
@@ -89,20 +98,41 @@ export function LevelGame({ first, onNew, onHome }: Props) {
     }
   }
 
-  async function decide(take: boolean) {
+  /** SHOW ME THREE FUTURES. The cards appear at once, and each film when it is ready. */
+  async function showThree() {
+    if (phase !== 'propose' || level.game?.three !== 'ready') return
+    setError(null)
+    setPhase('reading')
+    try {
+      const next = await seeThreeLevel(level.id)
+      setLevel(next)
+      setPhase('decide')
+      await Promise.all((next.game?.previews ?? []).map(async ({ number }) => {
+        const shot = await waitFor(getLevelFutureClip(next.id, number)).catch(() => ({ url: null, poster: null }))
+        setThree((old) => [...old, { ...shot, number }])
+      }))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Something went wrong. Try again.')
+      setPhase('propose')
+    }
+  }
+
+  /** DO IT on the future with this number, or CHANGE MY MIND on all of them with null. */
+  async function decide(take: number | null) {
     const before = level.game?.world
     if (phase !== 'decide' || !before) return
+    const chosen = choosing ? three.find(({ number }) => number === take) : futures[level.game?.previews.findIndex(({ number }) => number === take) ?? -1]
     setError(null)
     setPhase('deciding')
     try {
-      const next = await (take ? doLevelFuture(level.id) : dropLevelFuture(level.id))
+      const next = await (take === null ? dropLevelFuture(level.id) : doLevelFuture(level.id, take))
       const after = next.game?.world ?? before
       // DO IT keeps the same clip: the future becomes the present without filming again.
-      if (take && future?.url) setPresent(future)
-      setFuture(null)
-      setChange(take ? `-${before.time - after.time}s · -${before.gauge - after.gauge}%` : `-${before.time - after.time}s thinking`)
+      if (chosen?.url) setPresent(chosen)
+      setFutures([])
+      setChange(take !== null ? `-${before.time - after.time}s · -${before.gauge - after.gauge}%` : `-${before.time - after.time}s thinking`)
       setLevel(next)
-      setMove('')
+      setMoves([''])
       setPhase('propose')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong. Try again.')
@@ -112,12 +142,22 @@ export function LevelGame({ first, onNew, onHome }: Props) {
 
   const { game } = level
   if (!game) return null
-  const { world, history, ending, preview } = game
+  const { world, history, ending, previews, refused } = game
   const last = history.at(-1)
-  const watching = preview !== null && phase !== 'reading' && phase !== 'filming'
+  const preview: Seen | undefined = previews[0]
+  const watching = !choosing && preview !== undefined && phase !== 'reading' && phase !== 'filming'
+  const comparing = watching && previews.length > 1
+  const future = futures[0]
   const shown = watching && future?.url ? future : present
   const outOfTime = ending !== null && game.futures.at(-1)?.choice === 'discarded'
   const line = outOfTime ? 'You spent the last seconds thinking. Time is up.' : watching ? `If you do it: ${preview.line}` : last?.line ?? game.premise
+  const costLine = (seen: Seen) => `Doing it costs ${world.time - seen.after.time}s and ${world.gauge - seen.after.gauge}% ${game.gauge.toUpperCase()}.`
+  const lived = game.futures.find(({ strategy, choice }) => strategy && choice === 'taken')
+  const livedAt = history.findIndex(({ turn }) => turn === lived?.turn)
+  const livedNote = lived?.strategy && noteOn({
+    strategy: lived.strategy, hurt: lived.dangerous, survived: ending === 'won', gauge: game.gauge.toLowerCase(),
+    cost: (history[livedAt - 1]?.after.gauge ?? 100) - (history[livedAt]?.after.gauge ?? 100),
+  })
   const over = ending !== null && !busy
   return (
     <main className={`game ${world.gauge < LOW_OXYGEN ? 'is-choking' : ''}`}>
@@ -126,49 +166,72 @@ export function LevelGame({ first, onNew, onHome }: Props) {
         <Gauge label={game.gauge.toUpperCase()} value={world.gauge} max={100} unit="%" change={change} />
         <div className="gauge place"><span className="label">LOCATION</span><strong>{game.places[world.place]?.toUpperCase()}</strong></div>
       </header>
-      <section className="stage">
-        <figure className={`plate ${busy ? 'is-waiting' : ''} ${watching ? 'is-future' : ''}`}>
-          <video key={shown?.url ?? 'none'} src={shown?.url ?? undefined} poster={shown?.poster ?? undefined} autoPlay muted playsInline aria-label={line} />
+      {choosing && <section className="stage is-comparing">
+        <ThreeFutures
+          cards={previews.map((seen) => ({
+            number: seen.number, strategy: seen.strategy ?? 'fast', action: seen.input, outcome: seen.line, clip: three.find(({ number }) => number === seen.number),
+            cost: `${world.time - seen.after.time}s · ${world.gauge - seen.after.gauge}% ${game.gauge.toUpperCase()}`,
+          }))}
+          photo={levelPhoto(level.id, world.place)} waited={waited} busy={busy} onLive={(number) => decide(number)} source="Filmed live by FastPAN2 from this photo."
+        />
+        {error && <p className="error" role="alert">{error}</p>}
+      </section>}
+      {!choosing && <section className={`stage ${comparing ? 'is-comparing' : ''}`}>
+        {!comparing && <figure className={`plate ${busy ? 'is-waiting' : ''} ${watching ? 'is-future' : ''}`}>
+          {!shown?.url && <Smoke photo={levelPhoto(level.id, world.place)} />}
+          {shown?.url && <video key={shown.url} src={shown.url} poster={shown.poster ?? undefined} autoPlay muted playsInline aria-label={line} />}
           {watching && <p className="future-label" role="status">FUTURE PREVIEW — THIS HAS NOT HAPPENED YET</p>}
           {filming && (
             <div className="waiting" role="status">
-              <b>{phase === 'opening' ? 'FASTPAN2 IS BRINGING YOUR PHOTO TO LIFE' : phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : 'FASTPAN2 IS FILMING THE FUTURE'}</b>
+              <b>{phase === 'opening' ? 'FASTPAN2 IS BRINGING YOUR PHOTO TO LIFE' : phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : 'FASTPAN2 IS FILMING THE FUTURE'}</b>
               <span>{waited}s</span>
-              {phase !== 'opening' && <q>{move}</q>}
+              {phase !== 'opening' && asked.map((text, index) => <q key={index}>{text}</q>)}
             </div>
           )}
           <figcaption>
             <span>{watching ? (future?.url ? `FUTURE ${preview.number} · FILMED LIVE FROM YOUR PHOTOS` : 'FASTPAN2 COULD NOT FILM THIS FUTURE') : 'FILMED LIVE FROM YOUR PHOTOS'}</span>
             <span>DECISION {Math.min(world.turn + (ending ? 0 : 1), MAX_TURNS)} OF {MAX_TURNS}</span>
           </figcaption>
-        </figure>
-        <p className={`outcome ${watching ? (preview.worked ? 'is-success' : 'is-blocked') : ''}`} aria-live="polite">{line}</p>
-        {!ending && watching && (
+        </figure>}
+        {comparing && (
+          <Compare
+            options={previews.map((seen, index) => {
+              const clip = futures[index]
+              return {
+                number: seen.number, url: clip?.url ?? null, poster: clip?.poster ?? null, tone: seen.worked ? 'is-success' : 'is-blocked', cost: costLine(seen),
+                caption: clip?.url ? `FUTURE ${seen.number} · FILMED LIVE FROM YOUR PHOTOS` : 'FASTPAN2 COULD NOT FILM THIS FUTURE', line: `If you do it: ${seen.line}`,
+              }
+            })}
+            time={<><b>{world.time}s LEFT.</b> DECISION {Math.min(world.turn + 1, MAX_TURNS)} OF {MAX_TURNS}. Changing your mind about all of them costs {THINK_SECONDS}s.</>}
+            busy={busy} onDo={(number) => decide(number)} onChangeMind={() => decide(null)}
+          />
+        )}
+        {!comparing && <p className={`outcome ${watching ? (preview.worked ? 'is-success' : 'is-blocked') : ''}`} aria-live="polite">{line}</p>}
+        {!ending && watching && !comparing && (
           <div className="decide">
             <p className="decide-time">
-              <b>{world.time}s LEFT.</b> Doing it costs {world.time - preview.after.time}s and {world.gauge - preview.after.gauge}% {game.gauge.toUpperCase()}. Changing your mind costs {THINK_SECONDS}s.
+              <b>{world.time}s LEFT.</b> {costLine(preview)} Changing your mind costs {THINK_SECONDS}s.
             </p>
-            <button type="button" className="primary" onClick={() => decide(true)} disabled={busy} autoFocus>DO IT</button>
-            <button type="button" className="secondary" onClick={() => decide(false)} disabled={busy}>CHANGE MY MIND</button>
+            <button type="button" className="primary" onClick={() => decide(preview.number)} disabled={busy} autoFocus>DO IT</button>
+            <button type="button" className="secondary" onClick={() => decide(null)} disabled={busy}>CHANGE MY MIND</button>
           </div>
         )}
+        {!ending && watching && <NotFilmed refused={refused} />}
+        {!ending && !watching && <ThreeFuturesButton state={game.three} disabled={busy} onShow={showThree} />}
         {!ending && !watching && (
-          <form onSubmit={see}>
-            <label htmlFor="move">{game.goal.toUpperCase()}. PROPOSE AN ACTION AND SEE ITS FUTURE FIRST.</label>
-            <input id="move" ref={input} value={move} onChange={(event) => setMove(event.target.value)} maxLength={200} disabled={busy} autoComplete="off" placeholder="What do you want to do?" />
-            <button type="submit" className="primary" disabled={busy || !move.trim()}>SEE THE FUTURE</button>
-          </form>
+          <Propose label={`${game.goal.toUpperCase()}. PROPOSE AN ACTION AND SEE ITS FUTURE FIRST.`} moves={moves} onChange={setMoves} onSubmit={see} busy={busy} input={input} />
         )}
         {over && (
           <div className="level-end">
             <h2 className={`stamp ${ending === 'won' ? 'is-good' : 'is-fatal'}`}>{ending === 'won' ? 'YOU MADE IT' : 'OUT OF TIME'}</h2>
             <p className="futures-stat">Futures checked: {game.futures.length}. Disasters avoided: {game.futures.filter(({ choice, dangerous }) => choice === 'discarded' && dangerous).length}.</p>
+            {lived && <p className="three-note"><b>Futures seen: {game.futures.filter(({ strategy }) => strategy).length}. Future lived: {lived.input.toLowerCase()}.</b> {livedNote}</p>}
             {game.solution && <><h2>ONE WAY THAT WORKS</h2><ol>{game.solution.map((step) => <li key={step}>{step}</li>)}</ol></>}
             <div className="create-actions"><button type="button" className="primary" onClick={onNew}>NEW LEVEL</button><button type="button" className="secondary" onClick={onHome}>HOME</button></div>
           </div>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-      </section>
+      </section>}
       <LevelLog game={game} />
     </main>
   )

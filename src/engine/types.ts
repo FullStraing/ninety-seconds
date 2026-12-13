@@ -69,7 +69,10 @@ export interface FutureRecord {
   readonly line: string
   /** It would have hurt, or led nowhere near safety, by the same rule the score uses. */
   readonly dangerous: boolean
-  readonly choice: 'taken' | 'discarded'
+  /** unlived: one of the three futures that the player did not choose. */
+  readonly choice: 'taken' | 'discarded' | 'unlived'
+  /** Set for the three futures the game proposed. */
+  readonly strategy: 'fast' | 'safe' | 'creative' | null
   /** The turn it became, for a taken future. */
   readonly turn: number | null
 }
@@ -108,6 +111,8 @@ export const DebriefSchema = ReviewSchema.extend({
   avoided: z.array(z.object({ at: z.number(), input: z.string(), note: z.string() })),
   futures_checked: z.number(),
   disasters_avoided: z.number(),
+  /** Only when the player looked at THREE FUTURES. */
+  three: z.object({ seen: z.number(), lived: z.string(), note: z.string() }).nullable(),
   score: z.number(),
   score_parts: z.array(z.object({ label: z.string(), points: z.number(), max: z.number() })),
 })

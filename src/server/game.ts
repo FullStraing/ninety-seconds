@@ -2,6 +2,8 @@ import { addComplication } from '../engine/complications.ts'
 import { writeDebrief } from '../engine/debrief.ts'
 import { parseAction } from '../engine/parser.ts'
 import { isDangerous } from '../engine/score.ts'
+import { candidatesFrom } from '../engine/strategies.ts'
+import type { Strategy, ThreeFutures } from '../engine/strategies.ts'
 import { playTurn, START, think, withoutTurn } from '../engine/state.ts'
 import type { Debrief, Ending, FutureRecord, ParsedAction, TurnRecord, World } from '../engine/types.ts'
 import type { Ask } from '../llm/types.ts'
@@ -27,13 +29,29 @@ export interface Preview {
   /** The world if the player does it. The game's own world stays as it was. */
   readonly after: World
   readonly ending: Ending | null
+  /** Set when the game proposed this future itself. */
+  readonly strategy: Strategy | null
 }
+/** An option the game would not film. It is reported alone and the other options go on. */
+export interface Refused {
+  readonly input: string
+  readonly error: string
+}
+/** One refusal is told as it is. Several are told with the option each one is about. */
+export const refusalOf = (refused: readonly Refused[]): string =>
+  refused.length === 1 ? (refused[0]?.error ?? '') : refused.map(({ input, error }) => `"${input}": ${error}`).join(' ')
+/** Up to this many futures are filmed side by side from the same frame. */
+export const MAX_FUTURES = 3
 export interface Game {
   readonly id: string
   readonly world: World
   readonly history: readonly TurnRecord[]
   readonly futures: readonly FutureRecord[]
-  readonly preview: Preview | null
+  /** The futures the player is comparing, all from the same present. Empty while proposing. */
+  readonly previews: readonly Preview[]
+  readonly refused: readonly Refused[]
+  /** THREE FUTURES can be used once in a game. */
+  readonly three: ThreeFutures
   readonly ending: Ending | null
 }
 export interface GameDeps {
@@ -59,10 +77,19 @@ interface Pending {
   readonly next: Game
   readonly record: TurnRecord
 }
+/** What the rules say about one option, before anything is filmed. */
+interface Judged {
+  readonly input: string
+  readonly parsed: Awaited<ReturnType<typeof parseAction>>
+  readonly complication: string | null
+  readonly result: ReturnType<typeof playTurn>
+  readonly strategy?: Strategy
+}
 interface Session {
   readonly game: Game
   readonly busy: boolean
-  readonly pending: Pending | null
+  /** One per future in game.previews, in the same order. */
+  readonly pending: readonly Pending[]
   /** One clip per turn played: the clip of the future the player took. */
   readonly shots: readonly Promise<ShotResult>[]
   /** One clip per future watched, taken or not. */
@@ -89,13 +116,13 @@ export function createGames(deps: GameDeps) {
   function start(): Game {
     const oldest = sessions.size >= MAX_GAMES ? sessions.keys().next().value : undefined
     if (oldest) sessions.delete(oldest)
-    const game: Game = { id: crypto.randomUUID(), world: START, history: [], futures: [], preview: null, ending: null }
-    sessions.set(game.id, { game, busy: false, pending: null, shots: [], futureShots: [], debrief: null, view: deps.opening() })
+    const game: Game = { id: crypto.randomUUID(), world: START, history: [], futures: [], previews: [], refused: [], three: 'ready', ending: null }
+    sessions.set(game.id, { game, busy: false, pending: [], shots: [], futureShots: [], debrief: null, view: deps.opening() })
     return game
   }
 
-  async function decide({ game, view, futureShots }: Session, input: string) {
-    const { world, history, id } = game
+  /** Reads one option and decides what would happen. Nothing is filmed and the game does not change. */
+  async function judge(world: World, input: string): Promise<Judged> {
     const [parsed, complication] = await Promise.all([
       parseAction(input, world, deps.ask, deps.fastModel),
       addComplication(input, world, deps.ask, deps.fastModel, deps.random),
@@ -103,24 +130,45 @@ export function createGames(deps: GameDeps) {
     if (parsed.refusal !== 'none') throw new GameError(REFUSALS[parsed.refusal], 422)
     const free = withoutTurn(world, parsed.action, parsed.goes_to)
     if (free) throw new GameError(free, 422)
-    const result = playTurn(world, parsed.action, complication, parsed.goes_to)
+    return { input, parsed, complication: complication?.text ?? null, result: playTurn(world, parsed.action, complication, parsed.goes_to) }
+  }
+
+  /** Films one decided future from the frame the player is looking at now, so every future branches from the same present. */
+  function shoot({ game, view }: Session, { input, parsed, complication, result, strategy }: Judged, number: number) {
+    const { world, history, id } = game
     const record: TurnRecord = {
       turn: result.world.turn, input, action: parsed.action, outcome: result.outcome, line: result.line,
-      complication: complication?.text ?? null, clip: result.clip, after: result.world,
+      complication, clip: result.clip, after: result.world,
     }
-    const number = futureShots.length + 1
     const preview: Preview = {
-      number, input, outcome: result.outcome, line: result.line, complication: record.complication,
-      dangerous: isDangerous(parsed.action, result.outcome, result.ending), after: result.world, ending: result.ending,
+      number, input, outcome: result.outcome, line: result.line, complication,
+      dangerous: isDangerous(parsed.action, result.outcome, result.ending), after: result.world, ending: result.ending, strategy: strategy ?? null,
     }
-    // The future starts from the frame the player is looking at now, so every future branches from the same present.
     const shot = view.then((last) => deps.film({
       clip: result.clip, room: roomFor(result.clip, result.world), attempt: parsed.visual || ATTEMPTS[parsed.action],
-      complication: record.complication, seed: 1 + Math.floor(Math.random() * MAX_SEED), path: clipPath(id, number),
+      complication, seed: 1 + Math.floor(Math.random() * MAX_SEED), path: clipPath(id, number),
       smokeLevel: world.smoke_level, windowOpen: result.world.flags.window_open, view: last,
     }))
-    const next: Game = { ...game, world: result.world, history: [...history, record], preview: null, ending: result.ending }
+    const next: Game = { ...game, world: result.world, history: [...history, record], previews: [], refused: [], ending: result.ending }
     return { preview, pending: { next, record }, shot }
+  }
+
+  /** Reads every option from the same world. A refused option is reported alone, unless none is left. */
+  async function decide(session: Session, inputs: readonly string[]) {
+    const { world } = session.game
+    const answers = await Promise.all(inputs.map((input) => judge(world, input).then((option) => ({ input, option }), (error: unknown) => {
+      if (error instanceof GameError) return { input, error: error.message }
+      throw error
+    })))
+    const options = answers.reduce<{ readonly valid: readonly Judged[]; readonly refused: readonly Refused[] }>(({ valid, refused }, answer) => {
+      if (!('option' in answer)) return { valid, refused: [...refused, answer] }
+      const { option, input } = answer
+      const same = valid.find((other) => other.parsed.action === option.parsed.action && other.parsed.goes_to === option.parsed.goes_to)
+      return same ? { valid, refused: [...refused, { input, error: `Same future as "${same.input}". Choose something else.` }] } : { valid: [...valid, option], refused }
+    }, { valid: [], refused: [] })
+    if (options.valid.length === 0) throw new GameError(refusalOf(options.refused), 422)
+    const first = session.futureShots.length + 1
+    return { shots: options.valid.map((option, index) => shoot(session, option, first + index)), refused: options.refused }
   }
 
   function open(id: string): Session {
@@ -131,14 +179,18 @@ export function createGames(deps: GameDeps) {
   }
 
   /** Shows what would happen. The game itself does not change. */
-  async function preview(id: string, input: string): Promise<Game> {
+  async function preview(id: string, options: string | readonly string[]): Promise<Game> {
     const session = open(id)
-    if (session.pending) throw new GameError('Decide on the future you are watching first.', 409)
+    if (session.pending.length > 0) throw new GameError('Decide on the future you are watching first.', 409)
+    const inputs = typeof options === 'string' ? [options] : options
+    if (inputs.length === 0 || inputs.length > MAX_FUTURES) throw new GameError(`Propose 1 to ${MAX_FUTURES} actions.`, 422)
     sessions.set(id, { ...session, busy: true })
     try {
-      const { preview: seen, pending, shot } = await decide(session, input)
-      const game: Game = { ...session.game, preview: seen }
-      sessions.set(id, { ...session, game, pending, futureShots: [...session.futureShots, shot] })
+      const { shots, refused } = await decide(session, inputs)
+      const game: Game = { ...session.game, previews: shots.map(({ preview: seen }) => seen), refused }
+      sessions.set(id, {
+        ...session, game, pending: shots.map(({ pending }) => pending), futureShots: [...session.futureShots, ...shots.map(({ shot }) => shot)],
+      })
       return game
     } catch (error) {
       sessions.set(id, session)
@@ -146,37 +198,63 @@ export function createGames(deps: GameDeps) {
     }
   }
 
-  const watched = (preview: Preview, { action }: TurnRecord, at: number, choice: FutureRecord['choice'], turn: number | null): FutureRecord => ({
-    number: preview.number, at, input: preview.input, action, outcome: preview.outcome,
-    line: preview.line, dangerous: preview.dangerous, choice, turn,
-  })
-
-  function pendingOf(id: string): { readonly session: Session; readonly pending: Pending; readonly seen: Preview } {
+  /** SHOW ME THREE FUTURES: the rules propose three ways to act, decide them and have them filmed. The game does not change yet. */
+  function three(id: string): Game {
     const session = open(id)
-    const { pending, game: { preview: seen } } = session
-    if (!pending || !seen) throw new GameError('There is no future to decide on. Propose an action first.', 409)
-    return { session, pending, seen }
+    if (session.pending.length > 0) throw new GameError('Decide on the future you are watching first.', 409)
+    if (session.game.three !== 'ready') throw new GameError('You have already used your three futures.', 409)
+    const shots = candidatesFrom(session.game.world).map(({ strategy, action, goesTo, headline, attempt, result }, index) => shoot(session, {
+      input: headline, strategy, result, complication: null, parsed: { action, refusal: 'none', goes_to: goesTo, detail: headline, visual: attempt },
+    }, session.futureShots.length + 1 + index))
+    const game: Game = { ...session.game, three: 'choosing', previews: shots.map(({ preview: seen }) => seen), refused: [] }
+    sessions.set(id, { ...session, game, pending: shots.map(({ pending }) => pending), futureShots: [...session.futureShots, ...shots.map(({ shot }) => shot)] })
+    return game
   }
 
-  /** DO IT: the future the player watched becomes the present, with the outcome and the clip already made. */
-  function commit(id: string): Game {
-    const { session, pending: { next, record }, seen } = pendingOf(id)
-    const future = watched(seen, record, session.game.world.time_left_sec, 'taken', record.turn)
-    const game: Game = { ...next, futures: [...session.game.futures, future] }
+  const watched = (preview: Preview, { action }: TurnRecord, at: number, choice: FutureRecord['choice'], turn: number | null): FutureRecord => ({
+    number: preview.number, at, input: preview.input, action, outcome: preview.outcome,
+    line: preview.line, dangerous: preview.dangerous, choice, strategy: preview.strategy, turn,
+  })
+
+  function pendingOf(id: string) {
+    const session = open(id)
+    const { pending, game: { previews } } = session
+    if (pending.length === 0 || previews.length === 0) throw new GameError('There is no future to decide on. Propose an action first.', 409)
+    return { session, pending, previews }
+  }
+  /** Every future watched in this turn and not taken, for the log and the report. */
+  const turnedDown = (previews: readonly Preview[], pending: readonly Pending[], at: number, taken: number | null): readonly FutureRecord[] =>
+    previews.flatMap((seen, index) => {
+      const record = pending[index]
+      return seen.number === taken || !record ? [] : [watched(seen, record.record, at, seen.strategy ? 'unlived' : 'discarded', null)]
+    })
+
+  /** DO IT: the chosen future becomes the present, with the outcome and the clip already made. The others are turned down. */
+  function commit(id: string, number?: number): Game {
+    const { session, pending, previews } = pendingOf(id)
+    if (number === undefined && previews.length > 1) throw new GameError('Choose which future to do.', 409)
+    const index = number === undefined ? 0 : previews.findIndex((seen) => seen.number === number)
+    const seen = previews[index]
+    const chosen = pending[index]
+    if (!seen || !chosen) throw new GameError('No such future to do.', 404)
+    const at = session.game.world.time_left_sec
+    const futures = [...session.game.futures, ...turnedDown(previews, pending, at, seen.number), watched(seen, chosen.record, at, 'taken', chosen.record.turn)]
+    const game: Game = { ...chosen.next, three: session.game.three === 'choosing' ? 'used' : session.game.three, futures }
     const shot = session.futureShots[seen.number - 1] as Promise<ShotResult>
     sessions.set(id, {
-      ...session, game, pending: null, shots: [...session.shots, shot], debrief: reviewOf(game), view: shot.then(({ view }) => view),
+      ...session, game, pending: [], shots: [...session.shots, shot], debrief: reviewOf(game), view: shot.then(({ view }) => view),
     })
     return game
   }
 
-  /** CHANGE MY MIND: the future is thrown away and the present goes on from the same frame, 5 seconds later. */
+  /** CHANGE MY MIND: every future is thrown away and the present goes on from the same frame, 5 seconds later. */
   function discard(id: string): Game {
-    const { session, pending: { record }, seen } = pendingOf(id)
+    const { session, pending, previews } = pendingOf(id)
+    if (session.game.three === 'choosing') throw new GameError('Choose one of the three futures. The other two will never happen.', 409)
     const { world, ending } = think(session.game.world)
-    const future = watched(seen, record, session.game.world.time_left_sec, 'discarded', null)
-    const game: Game = { ...session.game, world, ending, preview: null, futures: [...session.game.futures, future] }
-    sessions.set(id, { ...session, game, pending: null, debrief: reviewOf(game) })
+    const futures = [...session.game.futures, ...turnedDown(previews, pending, session.game.world.time_left_sec, null)]
+    const game: Game = { ...session.game, world, ending, previews: [], refused: [], futures }
+    sessions.set(id, { ...session, game, pending: [], debrief: reviewOf(game) })
     return game
   }
 
@@ -200,6 +278,6 @@ export function createGames(deps: GameDeps) {
     return review
   }
 
-  return { start, preview, commit, discard, clip, futureClip, debrief }
+  return { start, preview, three, commit, discard, clip, futureClip, debrief }
 }
 export type Games = ReturnType<typeof createGames>

@@ -1,5 +1,6 @@
 import type { Debrief, Ending, FutureRecord, TurnRecord, World } from '../engine/types.ts'
-import type { Preview } from '../server/game.ts'
+import type { Preview, Refused } from '../server/game.ts'
+import type { ThreeFutures } from '../engine/strategies.ts'
 import type { LevelSummary } from '../level/service.ts'
 import { createStoredGames } from '../server/stored.ts'
 
@@ -8,11 +9,14 @@ export interface GameView {
   readonly world: World
   readonly history: readonly TurnRecord[]
   readonly futures: readonly FutureRecord[]
-  /** The future the player is watching, not yet taken. */
-  readonly preview: Preview | null
+  /** The futures the player is comparing, not yet taken. Empty while proposing. */
+  readonly previews: readonly Preview[]
+  /** Options proposed with them that were not filmed, each with its reason. */
+  readonly refused: readonly Refused[]
+  readonly three: ThreeFutures
   readonly ending: Ending | null
 }
-export type { Preview }
+export type { Preview, Refused }
 export interface ClipView {
   readonly source: 'live' | 'fallback'
   readonly url: string
@@ -39,8 +43,12 @@ export async function loadPoster(url: string): Promise<void> {
 
 interface GameApi {
   readonly startGame: () => Promise<GameView>
-  readonly seeFuture: (id: string, text: string) => Promise<GameView>
-  readonly doIt: (id: string) => Promise<GameView>
+  /** One action, or up to 3 filmed side by side from the same frame. */
+  readonly seeFuture: (id: string, texts: readonly string[]) => Promise<GameView>
+  /** SHOW ME THREE FUTURES, once in a game. */
+  readonly seeThree: (id: string) => Promise<GameView>
+  /** DO IT on the future with this number. */
+  readonly doIt: (id: string, number: number) => Promise<GameView>
   readonly changeMind: (id: string) => Promise<GameView>
   readonly getFutureClip: (id: string, future: number) => Promise<ClipView>
   readonly getDebrief: (id: string) => Promise<Debrief>
@@ -48,8 +56,9 @@ interface GameApi {
 
 const server: GameApi = {
   startGame: () => call('/api/games', {}),
-  seeFuture: (id, text) => call(`/api/games/${id}/futures`, { text }),
-  doIt: (id) => call(`/api/games/${id}/commit`, {}),
+  seeFuture: (id, texts) => call(`/api/games/${id}/futures`, { texts }),
+  seeThree: (id) => call(`/api/games/${id}/three`, {}),
+  doIt: (id, number) => call(`/api/games/${id}/commit`, { number }),
   changeMind: (id) => call(`/api/games/${id}/discard`, {}),
   getFutureClip: (id, future) => call(`/api/games/${id}/futures/${future}`),
   getDebrief: (id) => call(`/api/games/${id}/debrief`),
@@ -59,8 +68,9 @@ function inBrowser(): GameApi {
   const games = createStoredGames()
   return {
     startGame: async () => games.start(),
-    seeFuture: (id, text) => games.preview(id, text),
-    doIt: async (id) => games.commit(id),
+    seeFuture: (id, texts) => games.preview(id, texts),
+    seeThree: async (id) => games.three(id),
+    doIt: async (id, number) => games.commit(id, number),
     changeMind: async (id) => games.discard(id),
     getFutureClip: async (id, future) => {
       const { path } = await games.futureClip(id, future)
@@ -70,7 +80,7 @@ function inBrowser(): GameApi {
   }
 }
 
-export const { startGame, seeFuture, doIt, changeMind, getFutureClip, getDebrief } = IS_WEB_EDITION ? inBrowser() : server
+export const { startGame, seeFuture, seeThree, doIt, changeMind, getFutureClip, getDebrief } = IS_WEB_EDITION ? inBrowser() : server
 
 export type { LevelSummary }
 export interface LevelClipView {
@@ -78,9 +88,13 @@ export interface LevelClipView {
   readonly poster: string | null
 }
 export const createLevel = (photos: readonly string[], idea: string): Promise<LevelSummary> => call('/api/levels', { photos, idea })
+/** A level whose story was written before. Its clips are filmed now. */
+export const startExample = (name: string): Promise<LevelSummary> => call(`/api/examples/${name}`, {})
+export const levelPhoto = (id: string, place: string): string => `/api/levels/${id}/photos/${place}`
+export const seeThreeLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/three`, {})
 export const getLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}`)
-export const seeLevelFuture = (id: string, text: string): Promise<LevelSummary> => call(`/api/levels/${id}/futures`, { text })
-export const doLevelFuture = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/commit`, {})
+export const seeLevelFuture = (id: string, texts: readonly string[]): Promise<LevelSummary> => call(`/api/levels/${id}/futures`, { texts })
+export const doLevelFuture = (id: string, number: number): Promise<LevelSummary> => call(`/api/levels/${id}/commit`, { number })
 export const dropLevelFuture = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/discard`, {})
 export const getLevelClip = (id: string, turn: number): Promise<LevelClipView> => call(`/api/levels/${id}/clips/${turn}`)
 export const getLevelFutureClip = (id: string, future: number): Promise<LevelClipView> => call(`/api/levels/${id}/futures/${future}`)

@@ -6,8 +6,10 @@ import { z } from 'zod'
 import { LevelError } from '../level/service.ts'
 import type { Levels } from '../level/service.ts'
 import type { LevelClip } from '../level/film.ts'
+import { findExample } from '../level/examples.ts'
 import { MAX_PHOTOS, MAX_TURNS } from '../level/types.ts'
 import { stillFrom } from '../video/ffmpeg.ts'
+import { ChoiceSchema, OptionsSchema } from './schemas.ts'
 import { heicToJpeg, isJpeg } from './photos.ts'
 
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024
@@ -16,7 +18,6 @@ const NewSchema = z.object({
   photos: z.array(z.base64()).min(1, 'Add at least one photo').max(MAX_PHOTOS, `Add up to ${MAX_PHOTOS} photos`),
   idea: z.string().trim().max(200).default(''),
 })
-const TurnSchema = z.object({ text: z.string().trim().min(1, 'Type what you do').max(200, 'Keep it under 200 characters') })
 const ClipNumber = z.coerce.number().int().min(0).max(MAX_TURNS)
 const FutureNumber = z.coerce.number().int().min(1).max(1000)
 
@@ -38,14 +39,25 @@ export function addLevelRoutes(app: Hono, levels: Levels | null): void {
     if (!photos.every(isJpeg)) return c.json({ success: false, error: 'Photos must be JPEG.' }, 400)
     return c.json({ success: true, data: on().create(photos, input.data.idea) }, 202)
   })
+  /** A level written before the game, from photos in this repository. It is filmed live like any other. */
+  app.post('/api/examples/:name', async (c) => {
+    const example = await findExample(c.req.param('name'))
+    return example ? c.json({ success: true, data: on().start(example.story, example.photos) }, 201) : c.json({ success: false, error: 'No such level.' }, 404)
+  })
+  app.get('/api/levels/:id/photos/:place', (c) => c.body(new Uint8Array(on().photo(c.req.param('id'), c.req.param('place'))), 200, { 'Content-Type': 'image/jpeg' }))
+  app.post('/api/levels/:id/three', (c) => c.json({ success: true, data: on().foresee(c.req.param('id')) }))
   app.get('/api/levels/:id', (c) => c.json({ success: true, data: on().summary(c.req.param('id')) }))
   /** SEE THE FUTURE, then DO IT or CHANGE MY MIND. */
   app.post('/api/levels/:id/futures', bodyLimit({ maxSize: 4096 }), async (c) => {
-    const input = TurnSchema.safeParse(await c.req.json().catch(() => null))
+    const input = OptionsSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Type what you want to do' }, 400)
-    return c.json({ success: true, data: await on().preview(c.req.param('id'), input.data.text) })
+    return c.json({ success: true, data: await on().preview(c.req.param('id'), input.data) })
   })
-  app.post('/api/levels/:id/commit', (c) => c.json({ success: true, data: on().commit(c.req.param('id')) }))
+  app.post('/api/levels/:id/commit', bodyLimit({ maxSize: 1024 }), async (c) => {
+    const choice = ChoiceSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!choice.success) return c.json({ success: false, error: 'Choose a future.' }, 400)
+    return c.json({ success: true, data: on().commit(c.req.param('id'), choice.data.number) })
+  })
   app.post('/api/levels/:id/discard', (c) => c.json({ success: true, data: on().discard(c.req.param('id')) }))
 
   addLevelClips(app, '/api/levels/:id/clips/:number', ClipNumber, (id, number) => on().clip(id, number))

@@ -96,7 +96,7 @@ describe('seeing the future first', () => {
     const seen: Game = await dataOf(await see(id, 'run to the front door'))
     expect(seen.world).toEqual(world)
     expect(seen.history).toHaveLength(0)
-    expect(seen.preview).toMatchObject({ number: 1, outcome: 'blocked', dangerous: true, after: { location: 'hallway', turn: 1 } })
+    expect(seen.previews).toMatchObject([{ number: 1, outcome: 'blocked', dangerous: true, after: { location: 'hallway', turn: 1 } }])
     expect(film.mock.calls[0]?.[0]).toMatchObject({ clip: 'blocked_door', path: `data/test/${id}-future-1.mp4` })
     expect(await dataOf(await app.request(`/api/games/${id}/futures/1`))).toMatchObject({ source: 'fallback' })
     expect((await see(id, 'call 911')).status).toBe(409) // one future at a time
@@ -106,7 +106,7 @@ describe('seeing the future first', () => {
     const { id } = await start()
     await see(id, 'run to the front door')
     const back: Game = await dataOf(await post(`/api/games/${id}/discard`, {}))
-    expect(back).toMatchObject({ preview: null, history: [], world: { time_left_sec: 85, turn: 0, oxygen: 100, location: 'bedroom' } })
+    expect(back).toMatchObject({ previews: [], history: [], world: { time_left_sec: 85, turn: 0, oxygen: 100, location: 'bedroom' } })
     expect(back.futures).toEqual([expect.objectContaining({ at: 90, input: 'run to the front door', choice: 'discarded', dangerous: true })])
     await turn(id, 'call emergency services')
     await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(2))
@@ -117,8 +117,8 @@ describe('seeing the future first', () => {
     const { id } = await start()
     const seen: Game = await dataOf(await see(id, 'call emergency services'))
     const done: Game = await dataOf(await post(`/api/games/${id}/commit`, {}))
-    expect(done.world).toEqual(seen.preview?.after)
-    expect(done).toMatchObject({ preview: null, world: { turn: 1, time_left_sec: 80, flags: { called_rescue: true } } })
+    expect(done.world).toEqual(seen.previews[0]?.after)
+    expect(done).toMatchObject({ previews: [], world: { turn: 1, time_left_sec: 80, flags: { called_rescue: true } } })
     expect(film).toHaveBeenCalledTimes(1)
     expect(await dataOf(await app.request(`/api/games/${id}/clips/1`))).toMatchObject({ source: 'fallback' })
     expect((await post(`/api/games/${id}/commit`, {})).status).toBe(409) // nothing left to take
@@ -138,6 +138,80 @@ describe('seeing the future first', () => {
     // With 15 seconds or less, the kitchen would end the game in the rescue already called, so those 3 futures were not disasters.
     expect((await see(id, 'wait')).status).toBe(409)
     expect(await dataOf(await app.request(`/api/games/${id}/debrief`))).toMatchObject({ futures_checked: 13, disasters_avoided: 7, avoided: expect.arrayContaining([expect.objectContaining({ note: 'You saw this future and avoided it. Good.' })]) })
+  })
+})
+
+describe('futures side by side', () => {
+  const seeAll = (post: ReturnType<typeof setup>['post'], id: string, texts: string[]) => post(`/api/games/${id}/futures`, { texts })
+  it('films every option at once from the same frame, without changing the game', async () => {
+    const { app, film, post, start, turn, dataOf } = setup()
+    const { id } = await start()
+    await turn(id, 'call 911')
+    await app.request(`/api/games/${id}/clips/1`)
+    const before: Game = await dataOf(await seeAll(post, id, ['crawl', 'run to the front door', 'smash the window']))
+    expect(before.world).toMatchObject({ turn: 1, time_left_sec: 80 })
+    expect(before.history).toHaveLength(1)
+    expect(before.previews.map(({ number, input }) => [number, input])).toEqual([[2, 'crawl'], [3, 'run to the front door'], [4, 'smash the window']])
+    expect(before.previews[1]).toMatchObject({ outcome: 'blocked', dangerous: true })
+    await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(4))
+    const views = film.mock.calls.slice(1).map(([shot]) => shot.view)
+    expect(views).toEqual([views[0], views[0], views[0]]) // all three start from the frame the player sees now
+    expect(views[0]).toEqual({ room: 'bedroom', frames: { bedroom: new Uint8Array([1]) } })
+    for (const number of [2, 3, 4]) expect(await dataOf(await app.request(`/api/games/${id}/futures/${number}`))).toMatchObject({ source: 'fallback' })
+    expect((await seeAll(post, id, ['wait'])).status).toBe(409) // decide first
+  })
+  it('DO IT takes exactly the chosen future and its clip, and turns the others down', async () => {
+    const { app, film, post, start, dataOf } = setup()
+    const { id } = await start()
+    const seen: Game = await dataOf(await seeAll(post, id, ['run to the front door', 'call 911']))
+    expect((await post(`/api/games/${id}/commit`, {})).status).toBe(409) // which one?
+    expect((await post(`/api/games/${id}/commit`, { number: 9 })).status).toBe(404)
+    const done: Game = await dataOf(await post(`/api/games/${id}/commit`, { number: 2 }))
+    expect(done.world).toEqual(seen.previews[1]?.after)
+    expect(done).toMatchObject({ previews: [], refused: [], world: { turn: 1, location: 'bedroom', flags: { called_rescue: true } } })
+    expect(done.futures).toEqual([
+      expect.objectContaining({ number: 1, choice: 'discarded', dangerous: true, turn: null, at: 90 }),
+      expect.objectContaining({ number: 2, choice: 'taken', turn: 1, at: 90 }),
+    ])
+    expect(await dataOf(await app.request(`/api/games/${id}/clips/1`))).toMatchObject({ source: 'fallback' })
+    expect(film).toHaveBeenCalledTimes(2) // nothing filmed again
+    expect(film.mock.calls[1]?.[0]).toMatchObject({ clip: 'call_rescue', path: `data/test/${id}-future-2.mp4` })
+  })
+  it('CHANGE MY MIND turns every future down for 5 seconds once', async () => {
+    const { post, start, dataOf } = setup()
+    const { id } = await start()
+    await seeAll(post, id, ['run to the front door', 'call 911', 'crawl'])
+    const back: Game = await dataOf(await post(`/api/games/${id}/discard`, {}))
+    expect(back).toMatchObject({ previews: [], history: [], world: { turn: 0, time_left_sec: 85 } })
+    expect(back.futures.map(({ number, choice }) => [number, choice])).toEqual([[1, 'discarded'], [2, 'discarded'], [3, 'discarded']])
+    const next: Game = await dataOf(await seeAll(post, id, ['wait']))
+    expect(next.previews).toMatchObject([{ number: 4 }])
+  })
+  it('reports a refused or already done option alone, and films the others', async () => {
+    const { film, post, start, turn, dataOf } = setup()
+    const { id } = await start()
+    await turn(id, 'call 911')
+    expect((await seeAll(post, id, ['jump out of the window', 'call the firefighters', 'crawl', 'wait'])).status).toBe(400) // 3 at most
+    const answer = await seeAll(post, id, ['jump out of the window', 'call the firefighters', 'crawl'])
+    expect(answer.status).toBe(200)
+    const game: Game = await dataOf(answer)
+    expect(game.previews).toMatchObject([{ number: 2, input: 'crawl' }])
+    expect(game.refused).toEqual([
+      { input: 'jump out of the window', error: expect.stringContaining('fifth floor') },
+      { input: 'call the firefighters', error: expect.stringMatching(/^Already done/) },
+    ])
+    await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(2))
+    expect(await dataOf(await post(`/api/games/${id}/commit`, {}))).toMatchObject({ world: { turn: 2 } }) // one future left: no choice needed
+  })
+  it('refuses when every option is refused, and counts nothing', async () => {
+    const { film, post, start } = setup()
+    const { id } = await start()
+    const answer = await seeAll(post, id, ['jump out of the window', 'fly down to the street'])
+    expect(answer.status).toBe(422)
+    expect(await answer.json()).toMatchObject({ error: expect.stringContaining('"jump out of the window": You are on the fifth floor') })
+    expect((await seeAll(post, id, ['wait', 'wait'])).status).toBe(200)
+    expect(film).toHaveBeenCalledTimes(1) // the same future twice is filmed once
+    expect((await seeAll(post, id, ['', ' '])).status).toBe(400)
   })
 })
 

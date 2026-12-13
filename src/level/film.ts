@@ -28,6 +28,8 @@ export interface LevelShot {
   /** How the person gets to the thing. Without it FastPAN2 draws a second person there. */
   readonly way: string | null
   readonly attempt: string
+  /** How the person comes into another place, when the story says so. */
+  readonly arrives: string | null
   /** What the move leads to. Walking into another place is filmed the same way every time. */
   readonly result: string
   readonly isLast: boolean
@@ -93,9 +95,12 @@ export function createLevelFilm(camera: Simulator, seconds: number, timeoutMs: n
   }
 }
 
-function stepsOf({ story, view, place, way, attempt, result, isLast, before, after }: LevelShot): { readonly arriving: readonly Step[]; readonly leaving: readonly Step[] | null } {
+function stepsOf({ story, view, place, way, attempt, arrives, result, isLast, before, after }: LevelShot): { readonly arriving: readonly Step[]; readonly leaving: readonly Step[] | null } {
   /** The danger has to be named as an event in every shot, or it is not filmed at all. */
-  const goesOn = (where: string, done: readonly string[]) => (where === story.danger_at && isDangerOn(story, done) ? { aside: story.danger_goes_on } : {})
+  const goesOn = (where: string, done: readonly string[]) => {
+    const seen = where === story.danger_at ? story.danger_goes_on : story.places.find(({ id }) => id === where)?.air
+    return seen && isDangerOn(story, done) ? { aside: seen } : {}
+  }
   const then = goesOn(place, before)
   const now = goesOn(place, after)
   const come: Step = { share: 0.4, action: ENTER, ...then }
@@ -104,7 +109,7 @@ function stepsOf({ story, view, place, way, attempt, result, isLast, before, aft
     const old = goesOn(view.place, before)
     const wasThere = view.visited.includes(view.place)
     return {
-      arriving: [come, { share: 0.6, action: isLast ? result : STAY, ...now }],
+      arriving: [{ ...come, ...(arrives ? { share: 0.8, action: arrives } : {}) }, { share: arrives ? 0.2 : 0.6, action: isLast ? result : STAY, ...now }],
       leaving: wasThere ? [{ share: 0.4, action: attempt, ...old }, { share: 0.6, action: LEAVE, ...old }] : null,
     }
   }

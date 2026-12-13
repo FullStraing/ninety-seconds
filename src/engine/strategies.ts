@@ -1,0 +1,88 @@
+import { playTurn, withoutTurn } from './state.ts'
+import type { TurnResult } from './state.ts'
+import type { Action, Place, World } from './types.ts'
+
+/** THREE FUTURES: three different ways to act from the same moment. */
+export const STRATEGIES = ['fast', 'safe', 'creative'] as const
+export type Strategy = (typeof STRATEGIES)[number]
+export const STRATEGY_LABELS: Record<Strategy, string> = { fast: 'FAST AND RISKY', safe: 'SLOW AND SAFE', creative: 'CREATIVE' }
+/** ready: not used yet. choosing: the player is looking at them. used: gone for the rest of the game. */
+export type ThreeFutures = 'ready' | 'choosing' | 'used'
+
+interface Lived {
+  readonly strategy: Strategy
+  /** It did not work, or the game was lost with it. */
+  readonly hurt: boolean
+  readonly survived: boolean
+  readonly cost: number
+  /** What runs out, such as oxygen. */
+  readonly gauge: string
+}
+/** What the instructor says about the one future of three that the player lived. */
+export function noteOn({ strategy, hurt, survived, cost, gauge }: Lived): string {
+  if (hurt) return 'You saw all three futures and chose this one.'
+  if (strategy === 'safe') return 'You chose the safest of the three. That is what an instructor would pick.'
+  if (strategy === 'fast') return `You took the risky one${survived ? ' and survived' : ''}. It cost you ${cost}% of your ${gauge}.`
+  return `You chose the unusual one. It cost you ${cost}% of your ${gauge}, and extra seconds.`
+}
+
+/** The trade-off. Running saves seconds and costs air, staying low saves air and costs seconds. */
+const PACE: Record<Strategy, { readonly seconds: number; readonly smoke: number }> = {
+  fast: { seconds: -5, smoke: 1.5 },
+  safe: { seconds: 10, smoke: 0.5 },
+  creative: { seconds: 5, smoke: 1 },
+}
+
+interface Idea {
+  readonly action: Action
+  readonly goesTo: Place
+  readonly headline: string
+  /** The attempt as FastPAN2 has to film it. */
+  readonly attempt: string
+  readonly when?: (world: World) => boolean
+}
+export interface Candidate extends Omit<Idea, 'when'> {
+  readonly strategy: Strategy
+  readonly result: TurnResult
+}
+
+const isOutside = ({ location }: World): boolean => location === 'balcony'
+const isInside = (world: World): boolean => !isOutside(world)
+const canClimb = ({ location, flags }: World): boolean => (location === 'balcony' ? flags.called_rescue : flags.window_open)
+
+/** In order of preference. The first one that is possible and not done yet is proposed. */
+const IDEAS: Record<Strategy, readonly Idea[]> = {
+  fast: [
+    { action: 'break_window', goesTo: 'window', headline: 'Run through the smoke and smash the window', attempt: 'runs to the window and swings a bedside lamp at the glass' },
+    { action: 'go_window', goesTo: 'none', headline: 'Climb out right now', attempt: 'climbs quickly out of the window', when: canClimb },
+    { action: 'call_rescue', goesTo: 'bedroom', headline: 'Run back inside for the phone', attempt: 'runs to the bedside table and grabs the phone' },
+    { action: 'go_bedroom', goesTo: 'none', headline: 'Run back to the bedroom', attempt: 'runs through the smoke to the bedroom' },
+    { action: 'go_bathroom', goesTo: 'none', headline: 'Run to the bathroom', attempt: 'runs through the smoke to the bathroom' },
+  ],
+  safe: [
+    { action: 'seal_door', goesTo: 'none', headline: 'Stay low and seal the gap under the door', attempt: 'crawls to the door and pushes clothes into the gap under it' },
+    { action: 'shout_help', goesTo: 'none', headline: 'Keep down at the railing and shout for help', attempt: 'crouches at the railing and shouts to the street', when: isOutside },
+    { action: 'go_bathroom', goesTo: 'none', headline: 'Crawl low to the bathroom', attempt: 'crawls on hands and knees under the smoke', when: isInside },
+    { action: 'go_bedroom', goesTo: 'none', headline: 'Crawl low back to the bedroom', attempt: 'crawls on hands and knees under the smoke', when: isInside },
+    { action: 'crawl_low', goesTo: 'none', headline: 'Stay flat on the floor', attempt: 'lies down flat and breathes close to the floor' },
+  ],
+  creative: [
+    { action: 'signal_window', goesTo: 'window', headline: 'Wave the bedside lamp at the street', attempt: 'lifts a glowing bedside lamp and waves it at the window', when: isInside },
+    { action: 'signal_window', goesTo: 'none', headline: 'Wave a bed sheet over the railing', attempt: 'waves a white bed sheet over the railing', when: isOutside },
+    { action: 'wet_towel', goesTo: 'bathroom', headline: 'Soak a towel and block the smoke with it', attempt: 'soaks a towel and presses it against the bottom of the door' },
+    { action: 'call_rescue', goesTo: 'bedroom', headline: 'Call for help and leave the phone on speaker', attempt: 'dials a phone and puts it down on the bed' },
+    { action: 'crawl_low', goesTo: 'none', headline: 'Lie down and follow the clean air', attempt: 'lies down and moves along the floor' },
+    { action: 'wait', goesTo: 'none', headline: 'Stop and listen for the fire crew', attempt: 'stands still and listens' },
+  ],
+}
+
+/** One possible action for each strategy, with its outcome decided by the same rules as any turn. The world stays as it is. */
+export function candidatesFrom(world: World): readonly Candidate[] {
+  return STRATEGIES.reduce<readonly Candidate[]>((found, strategy) => {
+    const idea = IDEAS[strategy].find(({ action, goesTo, when }) =>
+      !found.some((other) => other.action === action) && (when?.(world) ?? true) && withoutTurn(world, action, goesTo) === null)
+    if (!idea) return found
+    const { action, goesTo, headline, attempt } = idea
+    return [...found, { strategy, action, goesTo, headline, attempt, result: playTurn(world, action, null, goesTo, PACE[strategy]) }]
+  }, [])
+}

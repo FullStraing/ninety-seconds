@@ -105,7 +105,7 @@ describe('writeDebrief', () => {
   })
   it('says which futures the player saw and avoided, and which they took anyway', async () => {
     const seen = (number: number, action: Action, dangerous: boolean, choice: 'taken' | 'discarded'): FutureRecord =>
-      ({ number, at: 90, input: action, action, outcome: dangerous ? 'dangerous' : 'success', line: 'l', dangerous, choice, turn: choice === 'taken' ? number : null })
+      ({ number, at: 90, input: action, action, outcome: dangerous ? 'dangerous' : 'success', line: 'l', dangerous, choice, strategy: null, turn: choice === 'taken' ? number : null })
     const futures = [seen(1, 'go_kitchen', true, 'discarded'), seen(2, 'call_rescue', false, 'discarded'), seen(3, 'go_front_door', true, 'taken')]
     const review = await writeDebrief(history, 'rescued', null, 'm', futures)
     expect(review).toMatchObject({ futures_checked: 3, disasters_avoided: 1, avoided: [{ input: 'go_kitchen', note: 'You saw this future and avoided it. Good.' }] })
