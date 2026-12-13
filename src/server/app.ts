@@ -79,7 +79,13 @@ export function createApp(games: Games, levels: Levels | null = null): Hono {
   addClipRoutes(app, '/api/games/:id/clips/:turn', TurnNumber, (id, turn) => games.clip(id, turn))
   addClipRoutes(app, '/api/games/:id/futures/:turn', FutureNumber, (id, number) => games.futureClip(id, number))
 
-  app.get('/api/games/:id/debrief', async (c) => c.json({ success: true, data: await games.debrief(c.req.param('id')) }))
+  /** The last frame of a turn, for the report. */
+  app.get('/api/games/:id/stills/:turn', async (c) => {
+    const turn = TurnNumber.safeParse(c.req.param('turn'))
+    if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
+    return c.body(new Uint8Array(await stillFrom(await games.still(c.req.param('id'), turn.data), 'last')), 200, { 'Content-Type': 'image/jpeg' })
+  })
+  app.post('/api/games/:id/finish', (c) => c.json({ success: true, data: games.finish(c.req.param('id')) }))
 
   addLevelRoutes(app, levels)
   app.use('/*', serveStatic({ root: './dist' }))

@@ -6,7 +6,6 @@ import { yessf } from '../src/level/stories/yessf.ts'
 import { introOf, StorySchema } from '../src/level/types.ts'
 import { Briefing, FIRE_BRIEFING } from '../src/ui/Briefing.tsx'
 import { FutureCards } from '../src/ui/FutureCards.tsx'
-import { LevelEnd } from '../src/ui/LevelEnd.tsx'
 import { marksOf } from '../src/ui/marks.ts'
 import { Start } from '../src/ui/Start.tsx'
 
@@ -49,10 +48,5 @@ describe('the screens', () => {
     const cards = (clip: { url: string; poster: null } | undefined) => html(createElement(FutureCards, { cards: [{ ...card, clip }], photo: null, gaugeLabel: 'OXYGEN', busy: false, onPick: vi.fn() }))
     expect(cards(undefined)).toMatch(/disabled=""[^>]*>LIVE IT/)
     expect(cards({ url: '/x.mp4', poster: null })).not.toContain('disabled')
-  })
-  it('shows a way that works only after a loss', () => {
-    const end = (isWon: boolean) => html(createElement(LevelEnd, { isWon, solution: ['pull the alarm'], onNew: vi.fn(), onHome: vi.fn() }))
-    expect(end(false)).toContain('pull the alarm')
-    expect(end(true)).not.toContain('pull the alarm')
   })
 })

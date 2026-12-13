@@ -1,8 +1,9 @@
-import type { Debrief, Ending, FutureRecord, TurnRecord, World } from '../engine/types.ts'
+import type { Ending, FutureRecord, TurnRecord, World } from '../engine/types.ts'
 import type { Preview, Refused } from '../server/game.ts'
 import type { ThreeFutures } from '../engine/strategies.ts'
 import type { LevelSummary } from '../level/service.ts'
 import { createStoredGames } from '../server/stored.ts'
+import { clipOf } from '../video/scenes.ts'
 
 export interface GameView {
   readonly id: string
@@ -51,7 +52,8 @@ interface GameApi {
   readonly doIt: (id: string, number: number) => Promise<GameView>
   readonly changeMind: (id: string) => Promise<GameView>
   readonly getFutureClip: (id: string, future: number) => Promise<ClipView>
-  readonly getDebrief: (id: string) => Promise<Debrief>
+  /** SKIP TO REPORT: the rest of the game is played at once. */
+  readonly finishGame: (id: string) => Promise<GameView>
 }
 
 const server: GameApi = {
@@ -61,7 +63,7 @@ const server: GameApi = {
   doIt: (id, number) => call(`/api/games/${id}/commit`, { number }),
   changeMind: (id) => call(`/api/games/${id}/discard`, {}),
   getFutureClip: (id, future) => call(`/api/games/${id}/futures/${future}`),
-  getDebrief: (id) => call(`/api/games/${id}/debrief`),
+  finishGame: (id) => call(`/api/games/${id}/finish`, {}),
 }
 
 function inBrowser(): GameApi {
@@ -76,11 +78,15 @@ function inBrowser(): GameApi {
       const { path } = await games.futureClip(id, future)
       return { source: 'fallback', url: path, poster: path.replace('/clips/', '/posters/').replace(/mp4$/, 'jpg') }
     },
-    getDebrief: (id) => games.debrief(id),
+    finishGame: async (id) => games.finish(id),
   }
 }
 
-export const { startGame, seeFuture, seeThree, doIt, changeMind, getFutureClip, getDebrief } = IS_WEB_EDITION ? inBrowser() : server
+export const { startGame, seeFuture, seeThree, doIt, changeMind, getFutureClip, finishGame } = IS_WEB_EDITION ? inBrowser() : server
+
+/** A picture of a turn for the report. */
+export const gameStill = ({ id, history }: GameView, record: TurnRecord): string =>
+  IS_WEB_EDITION ? `/posters/${clipOf(history, record)}.jpg` : `/api/games/${id}/stills/${record.turn}`
 
 export type { LevelSummary }
 export interface LevelClipView {
@@ -98,5 +104,7 @@ export const getLevel = (id: string): Promise<LevelSummary> => call(`/api/levels
 export const seeLevelFuture = (id: string, texts: readonly string[]): Promise<LevelSummary> => call(`/api/levels/${id}/futures`, { texts })
 export const doLevelFuture = (id: string, number: number): Promise<LevelSummary> => call(`/api/levels/${id}/commit`, { number })
 export const dropLevelFuture = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/discard`, {})
+export const finishLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/finish`, {})
+export const levelStill = (id: string, turn: number): string => `/api/levels/${id}/stills/${turn}`
 export const getLevelClip = (id: string, turn: number): Promise<LevelClipView> => call(`/api/levels/${id}/clips/${turn}`)
 export const getLevelFutureClip = (id: string, future: number): Promise<LevelClipView> => call(`/api/levels/${id}/futures/${future}`)

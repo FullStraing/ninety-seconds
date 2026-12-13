@@ -21,7 +21,7 @@
 .briefing.is-ready .backdrop { transform: scale(1); }
 .briefing-line, .briefing-end { position: relative; z-index: 1; }
 .briefing-line { max-width: 16em; font-weight: 600; font-size: clamp(42px, 7.4vw, 108px); line-height: 1.02; text-wrap: balance; animation: lamp 2300ms linear both; }
-.briefing-skip { position: absolute; z-index: 1; right: 24px; bottom: 20px; }
+.briefing-skip { position: absolute; z-index: 1; left: 24px; bottom: 20px; }
 .briefing-end { display: grid; justify-items: center; }
 .briefing-clock { font-weight: 700; font-size: clamp(190px, 44vh, 440px); line-height: 0.84; }
 .briefing-goal { margin: 10px 0 30px; font-weight: 600; font-size: clamp(28px, 3.6vw, 48px); line-height: 1.1; animation: light-up 600ms 350ms ease-out both; }

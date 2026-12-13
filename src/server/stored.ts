@@ -9,5 +9,5 @@ const film: Film = async ({ clip, room, windowOpen, prepared }) =>
 
 /** The whole game without a server, keys or Claude: keywords read the move, stored clips show it. */
 export const createStoredGames = (): Games => createGames({
-  ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: '', debriefModel: '', clipsDir: CLIPS,
+  ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: '', clipsDir: CLIPS,
 })

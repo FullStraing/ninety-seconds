@@ -20,7 +20,7 @@ export interface LevelTurn {
 export const startOf = (story: Story): LevelWorld =>
   ({ turn: 0, time: MAX_TURNS * TURN_SECONDS, gauge: 100, place: story.places[0]?.id ?? '', done: [] })
 
-const isReady = (world: LevelWorld, move: Move): boolean => move.needs.every((id) => world.done.includes(id))
+export const isReady = (world: LevelWorld, move: Move): boolean => move.needs.every((id) => world.done.includes(id))
 
 /** Why a move takes no decision: it is done already, or its place is elsewhere. */
 export function freeAnswer(story: Story, world: LevelWorld, move: Move): string | null {
@@ -30,7 +30,7 @@ export function freeAnswer(story: Story, world: LevelWorld, move: Move): string 
 }
 
 /** The only place where a level changes. A null move is one the story does not know: it costs a turn and changes nothing. */
-export function playMove(story: Story, world: LevelWorld, move: Move | null, improvised = 'That changes nothing.'): LevelTurn {
+export function playMove(story: Story, world: LevelWorld, move: Move | null): LevelTurn {
   const worked = move !== null && isReady(world, move)
   const next: LevelWorld = {
     turn: world.turn + 1,
@@ -41,11 +41,11 @@ export function playMove(story: Story, world: LevelWorld, move: Move | null, imp
   }
   const won = next.gauge > 0 && story.win.every((id) => next.done.includes(id))
   const ending = won ? 'won' : next.gauge <= 0 || next.time <= 0 ? 'lost' : null
-  const line = !move ? improvised : worked ? move.success : move.blocked
+  const line = !move ? 'That changes nothing.' : worked ? move.success : move.blocked
   return { world: next, worked, line: ending === 'won' ? `${line} ${story.win_line}` : ending === 'lost' ? story.lose_line : line, ending }
 }
 
-/** The shortest way to win, or null when the story cannot be won. */
+/** The shortest way to win, and of those the one that leaves the most of the gauge, or null when the story cannot be won. */
 export function solve(story: Story, from: LevelWorld = startOf(story)): readonly Move[] | null {
   let front: readonly { readonly world: LevelWorld; readonly path: readonly Move[] }[] = [{ world: from, path: [] }]
   for (let depth = 0; depth < MAX_TURNS; depth += 1) {
@@ -53,7 +53,7 @@ export function solve(story: Story, from: LevelWorld = startOf(story)): readonly
     const next = front.flatMap(({ world, path }) => story.moves
       .filter((move) => freeAnswer(story, world, move) === null && isReady(world, move))
       .map((move) => ({ ...playMove(story, world, move), path: [...path, move] })))
-    const won = next.find(({ ending }) => ending === 'won')
+    const won = next.filter(({ ending }) => ending === 'won').toSorted((a, b) => b.world.gauge - a.world.gauge)[0]
     if (won) return won.path
     front = next.filter(({ world, ending }) => {
       const key = JSON.stringify([world.place, [...world.done].sort(), world.gauge, world.time])

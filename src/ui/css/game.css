@@ -2,13 +2,17 @@
 .stage { position: fixed; inset: 0; overflow: hidden; }
 .stage video, .stage .smoke { width: 100%; height: 100%; object-fit: cover; transition: filter 400ms, opacity 400ms; }
 .stage video { display: block; }
-.stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#0b0f10d9, transparent 24%, transparent 56%, #0b0f10eb), radial-gradient(farthest-side, transparent 45%, #000 135%); background-blend-mode: normal; }
+/* The night bedroom is filmed dark. Photos of a bright place need no help. */
+.is-night .stage video { filter: brightness(1.18) contrast(1.04); }
+.is-night .stage.is-dim video { filter: blur(14px) brightness(0.42); }
+.is-night .stage.is-future video { filter: saturate(0.55) contrast(1.1) brightness(1.15); }
+.stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#0b0f10d9, transparent 24%, transparent 56%, #0b0f10eb), radial-gradient(farthest-side, transparent 60%, #0009 140%); background-blend-mode: normal; }
 .stage.is-dim video, .stage.is-dim .smoke { filter: blur(14px) brightness(0.42); transform: scale(1.05); }
 .stage.is-future video { filter: saturate(0.55) contrast(1.08); }
 .stage.is-future::before { content: ''; position: absolute; z-index: 1; inset: 10px; border: 3px dashed var(--alarm); animation: blink 1.6s steps(2, jump-none) infinite; }
 .future-label { margin-bottom: -6px; padding: 4px 14px 6px; background: var(--alarm); color: #fff; font-weight: 700; font-size: 24px; line-height: 1.1; letter-spacing: 0.06em; }
 /* The less air is left, the less the player sees. */
-.game::before { content: ''; position: fixed; z-index: 1; inset: 0; pointer-events: none; opacity: var(--loss); background: radial-gradient(farthest-side, transparent 35%, #0b0f10 120%); transition: opacity 900ms; }
+.game::before { content: ''; position: fixed; z-index: 1; inset: 0; pointer-events: none; opacity: calc(var(--loss) * 0.7); background: radial-gradient(farthest-side, transparent 50%, #0b0f10 120%); transition: opacity 900ms; }
 .is-choking::after { content: ''; position: fixed; z-index: 1; inset: 0; pointer-events: none; box-shadow: inset 0 0 130px 20px var(--alarm); animation: pulse 1.4s ease-in-out infinite; }
 
 .hud { position: relative; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) 190px auto; align-items: center; gap: 0 30px; padding: 22px 34px 0; text-shadow: 0 1px 10px #000a; }
@@ -44,7 +48,7 @@
 .timeline li span { position: absolute; z-index: 4; top: 22px; left: 0; width: max-content; max-width: 240px; padding: 6px 10px; background: var(--bone); color: var(--night); font-weight: 600; font-size: 17px; line-height: 1.2; text-shadow: none; opacity: 0; pointer-events: none; transition: opacity 120ms; }
 .timeline li:hover span, .timeline li:focus-visible span { opacity: 1; }
 
-.dock { position: relative; z-index: 2; grid-row: 3; display: grid; justify-items: center; gap: 18px; width: min(100%, 1180px); margin: 0 auto; padding: 0 34px 34px; }
+.dock { position: relative; z-index: 2; grid-row: 3; display: grid; justify-items: center; gap: 18px; width: min(100%, 1180px); margin: 0 auto; padding: 0 34px 78px; }
 .line { max-width: 30em; font-weight: 600; font-size: clamp(25px, 2.5vw, 36px); line-height: 1.18; text-align: center; text-wrap: balance; text-shadow: 0 2px 16px #000; animation: light-up 700ms ease-out both; }
 .line em { color: var(--alarm-text); font-style: normal; }
 .propose { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 12px; width: 100%; }
@@ -65,9 +69,6 @@
 .decide { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .not-filmed { padding: 0; list-style: none; color: var(--dim); text-align: center; }
 .not-filmed q { color: var(--bone); }
-.level-end { display: grid; justify-items: center; gap: 30px; margin-top: 14px; }
-.way-out { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 30px; max-width: 46em; padding: 12px 22px; background: rgb(11 15 16 / 0.82); list-style-position: inside; }
-.way-out li::first-letter { text-transform: uppercase; }
 
 @media (max-width: 900px) {
   .game { grid-template-rows: auto auto auto 1fr; align-content: start; }
@@ -88,4 +89,20 @@
   .waiting, .cards { grid-row: 2 / -1; }
   .propose { grid-template-columns: minmax(0, 1fr); }
   .decide, .decide button { width: 100%; }
+}
+
+.hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.hints button { padding: 9px 18px 11px; border: 0; background: var(--bone); color: var(--night); font-weight: 600; font-size: 20px; line-height: 1.1; cursor: pointer; }
+.hints button:hover:not(:disabled) { background: #fff; }
+.hints button:disabled { opacity: 0.4; cursor: default; }
+.skip { position: fixed; z-index: 5; right: 24px; bottom: 20px; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 0; background: #0b0f10b0; color: var(--bone); font-weight: 600; cursor: pointer; }
+.skip:hover:not(:disabled) { background: var(--bone); color: var(--night); }
+.skip svg { width: 22px; fill: currentColor; }
+
+@media (max-width: 900px) {
+  /* Only the arrows stay, beside the hints and never over them. */
+  .skip { right: 10px; bottom: 10px; min-width: 48px; justify-content: center; }
+  .skip span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hints { justify-content: flex-start; padding-right: 50px; }
+  .dock { padding-bottom: 70px; }
 }

@@ -62,6 +62,12 @@ export function addLevelRoutes(app: Hono, levels: Levels | null): void {
     if (!choice.success) return c.json({ success: false, error: 'Choose a future.' }, 400)
     return c.json({ success: true, data: on().commit(c.req.param('id'), choice.data.number) })
   })
+  app.post('/api/levels/:id/finish', (c) => c.json({ success: true, data: on().finish(c.req.param('id')) }))
+  app.get('/api/levels/:id/stills/:turn', async (c) => {
+    const turn = ClipNumber.safeParse(c.req.param('turn'))
+    if (!turn.success) throw new LevelError('No such turn.', 404)
+    return c.body(new Uint8Array(await on().still(c.req.param('id'), turn.data)), 200, { 'Content-Type': 'image/jpeg' })
+  })
   app.post('/api/levels/:id/discard', (c) => c.json({ success: true, data: on().discard(c.req.param('id')) }))
 
   addLevelClips(app, '/api/levels/:id/clips/:number', ClipNumber, (id, number) => on().clip(id, number))

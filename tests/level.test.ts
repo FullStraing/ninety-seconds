@@ -79,10 +79,10 @@ describe('a level over HTTP', () => {
     const simulate = vi.fn(async (_request: SimulationRequest) => { if (fails) throw new Error('no camera'); return sample })
     const ask: Ask = async ({ schema, text }) => {
       const typed = /Player text: "(.*)"/.exec(text)?.[1]
-      return schema.parse(typed === undefined ? { people_in: [], unusable: [], story } : { move: typed, refuse: typed === 'fly', attempt: 'reaches out', other_line: 'Nothing moves.' })
+      return schema.parse(typed === undefined ? { people_in: [], unusable: [], story } : { move: typed, refuse: typed === 'fly', attempt: 'reaches out' })
     }
     const levels = createLevels({ ask, camera: { name: 'm', simulate }, authorModel: 'm', fastModel: 'm', clipsDir: await mkdtemp(join(tmpdir(), 'level-')), seconds: 5, timeoutMs: 5000 })
-    const games = createGames({ ask: null, film: async () => { throw new Error('unused') }, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: '', debriefModel: '', clipsDir: '' })
+    const games = createGames({ ask: null, film: async () => { throw new Error('unused') }, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: '', clipsDir: '' })
     const app = createApp(games, levels)
     const post = (path: string, body: unknown) => app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const read = async (id: string) => ((await (await app.request(`/api/levels/${id}`)).json()) as { data: LevelSummary }).data
@@ -106,7 +106,7 @@ describe('a level over HTTP', () => {
     expect(simulate.mock.calls[0]?.[0].image?.bytes).toEqual(photo)
     expect((await turn(id, 'fly')).status).toBe(422)
     for (const text of ['to_kitchen', 'flip_breaker', 'to_hall', 'open_door']) expect((await turn(id, text)).status).toBe(200)
-    expect((await read(id)).game).toMatchObject({ ending: 'won', solution: ['do to_kitchen', 'do flip_breaker', 'do to_hall', 'do open_door'] })
+    expect((await read(id)).game).toMatchObject({ ending: 'won', solution: ['Do to_kitchen', 'Do flip_breaker', 'Do to_hall', 'Do open_door'] })
     expect(await (await app.request(`/api/levels/${id}/clips/4`)).json()).toMatchObject({ data: { url: `/api/levels/${id}/clips/4/video` } })
     expect((await turn(id, 'shout')).status).toBe(409)
   })
@@ -120,16 +120,17 @@ describe('a level over HTTP', () => {
     expect((await post(`/api/levels/${id}/futures`, { text: 'shout' })).status).toBe(409)
     const back = ((await (await post(`/api/levels/${id}/discard`, {})).json()) as { data: LevelSummary }).data.game
     expect(back).toMatchObject({ previews: [], history: [], world: { turn: 0, time: 85, gauge: 100 }, futures: [{ choice: 'discarded', at: 90 }] })
-    await turn(id, 'shout')
+    expect((await turn(id, 'something odd')).status).toBe(422) // not possible here: free, and nothing is filmed
+    await turn(id, 'pull_door')
     await app.request(`/api/levels/${id}/clips/1`)
     expect(simulate).toHaveBeenCalledTimes(3) // the opening, the future turned down and the one taken: nothing filmed twice
     expect(simulate.mock.calls[2]?.[0].image?.bytes).toEqual(simulate.mock.calls[1]?.[0].image?.bytes) // both futures start from the same frame
-    expect((await read(id)).game).toMatchObject({ world: { turn: 1, time: 70 }, futures: [{ choice: 'discarded' }, { choice: 'taken', turn: 1 }] })
+    expect((await read(id)).game).toMatchObject({ world: { turn: 1 }, futures: [{ choice: 'discarded' }, { choice: 'taken', turn: 1 }] })
   })
   it('films the danger as an event until a move stops it', async () => {
     const { app, build, simulate, turn } = await setup()
     const id = await build()
-    for (const text of ['shout', 'to_kitchen', 'flip_breaker', 'to_hall']) await turn(id, text)
+    for (const text of ['pull_door', 'to_kitchen', 'flip_breaker', 'to_hall']) await turn(id, text)
     await app.request(`/api/levels/${id}/clips/4`)
     const prompts = simulate.mock.calls.map(([{ prompt }]) => prompt)
     expect(prompts[0]).toContain('The lamp bursts in sparks.')
@@ -139,7 +140,7 @@ describe('a level over HTTP', () => {
   it('goes on without a clip when the camera fails', async () => {
     const { app, build, turn } = await setup(true)
     const id = await build()
-    expect((await turn(id, 'something odd')).status).toBe(200)
+    expect((await turn(id, 'pull_door')).status).toBe(200)
     expect(await (await app.request(`/api/levels/${id}/clips/1`)).json()).toMatchObject({ data: { url: null } })
   })
   it('films several futures side by side from the same frame, and reports a refused one alone', async () => {

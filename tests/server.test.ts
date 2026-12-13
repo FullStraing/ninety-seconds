@@ -8,7 +8,7 @@ import type { Film } from '../src/video/fastpan.ts'
 function setup() {
   let count = 0
   const film = vi.fn<Film>(async ({ clip, room }) => ({ source: 'fallback', path: `public/clips/${clip}.mp4`, view: { room, frames: { [room]: new Uint8Array([count += 1]) } } }))
-  const app = createApp(createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }))
+  const app = createApp(createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', clipsDir: 'data/test' }))
   const post = (path: string, body: unknown, type = 'application/json') => app.request(path, { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) })
   const start = async () => ((await (await post('/api/games', {})).json()) as { data: Game }).data
   const see = (id: string, text: string) => post(`/api/games/${id}/futures`, { text })
@@ -22,7 +22,7 @@ function setup() {
 }
 
 describe('a game over HTTP', () => {
-  it('plays from start to debrief', async () => {
+  it('plays from start to the end', async () => {
     const { app, film, start, turn, dataOf } = setup()
     const { id } = await start()
     for (const text of ['call 911', 'smash the window with a chair', 'climb out of the window']) expect((await turn(id, text)).status).toBe(200)
@@ -30,7 +30,7 @@ describe('a game over HTTP', () => {
     expect(last).toMatchObject({ ending: 'escaped_window', world: { location: 'outside' } })
     expect(last.history).toHaveLength(4)
     expect(film.mock.calls.map(([shot]) => shot.room)).toEqual(['bedroom', 'bedroom', 'balcony', 'balcony'])
-    expect(await dataOf(await app.request(`/api/games/${id}/debrief`))).toMatchObject({ score: expect.any(Number), score_parts: expect.arrayContaining([expect.objectContaining({ label: 'Got out alive', points: 40 })]) })
+    expect((await app.request(`/api/games/${id}/stills/9`)).status).toBe(404)
     expect((await turn(id, 'again')).status).toBe(409)
   })
   it('starts every clip from what the player saw last', async () => {
@@ -71,7 +71,7 @@ describe('a game over HTTP', () => {
     expect(poster.headers.get('Content-Type')).toBe('image/jpeg')
     expect((await poster.arrayBuffer()).byteLength).toBeGreaterThan(1000)
   })
-  it('refuses empty, long and non-JSON input, unknown games and early debriefs', async () => {
+  it('refuses empty, long and non-JSON input, and unknown games', async () => {
     const { app, post, start, turn } = setup()
     const { id } = await start()
     expect((await turn(id, '   ')).status).toBe(400)
@@ -79,7 +79,7 @@ describe('a game over HTTP', () => {
     expect((await post(`/api/games/${id}/futures`, { text: 'wait' }, 'text/plain')).status).toBe(415)
     expect((await turn('nope', 'wait')).status).toBe(404)
     expect((await app.request(`/api/games/${id}/clips/9`)).status).toBe(404)
-    expect((await app.request(`/api/games/${id}/debrief`)).status).toBe(409)
+    expect((await app.request('/api/games/nope/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' } })).status).toBe(404)
   })
   it('plays one move at a time', async () => {
     const { start, turn } = setup()
@@ -137,7 +137,8 @@ describe('seeing the future first', () => {
     expect(game).toMatchObject({ ending: 'rescued', world: { time_left_sec: 0, turn: 3 } })
     // With 15 seconds or less, the kitchen would end the game in the rescue already called, so those 3 futures were not disasters.
     expect((await see(id, 'wait')).status).toBe(409)
-    expect(await dataOf(await app.request(`/api/games/${id}/debrief`))).toMatchObject({ futures_checked: 13, disasters_avoided: 7, avoided: expect.arrayContaining([expect.objectContaining({ note: 'You saw this future and avoided it. Good.' })]) })
+    expect(game.futures).toHaveLength(13)
+    expect(game.futures.filter(({ choice, dangerous }) => choice === 'discarded' && dangerous)).toHaveLength(7)
   })
 })
 

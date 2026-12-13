@@ -1,0 +1,40 @@
+.signs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; padding: 0; list-style: none; }
+.signs li { display: grid; align-content: start; gap: 10px; }
+.signs .sign { width: min(100%, 170px); }
+.signs p { font-weight: 600; font-size: 25px; line-height: 1.12; }
+.signs small { display: flex; align-items: center; gap: 8px; }
+.signs .badge { width: 28px; height: 28px; border-width: 0; font-size: 17px; }
+.sign-base { fill: var(--good); }
+.sign.is-do .sign-ink { color: #fff; fill: #fff; }
+.sign.is-dont .sign-ink { color: var(--ink); fill: var(--ink); }
+.sign-ring { fill: none; stroke: var(--bad); stroke-width: 9; }
+
+.facts { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 46px; align-items: center; margin-top: 52px; }
+.room-heat svg { display: block; width: 100%; }
+.room-heat text { fill: #fff; font-size: 46px; font-weight: 700; }
+.room-heat text + text { fill: var(--ink); font-size: 32px; }
+.figure-ink { fill: var(--ink); stroke: var(--ink); stroke-width: 15; stroke-linejoin: round; stroke-linecap: round; }
+.figure-ink circle { stroke: none; }
+.figure-ink path { fill: none; }
+.spread { padding: 46px 0 96px; }
+.spread-line { position: relative; height: 26px; background: linear-gradient(90deg, #efa75a, #d3341c 36%, #5b0f05); }
+.spread-line span, .spread-line i { position: absolute; left: calc(var(--at) * 100%); font-style: normal; }
+.spread-line span { top: 100%; width: 118px; padding: 10px 0 0 8px; border-left: 3px solid var(--ink); font-size: 18px; line-height: 1.15; }
+.spread-line span:last-child { width: auto; right: 0; }
+.spread-line span b { display: block; font-size: 34px; line-height: 1; }
+.spread-line span:first-of-type { width: 130px; }
+.spread-line i { bottom: 100%; padding: 0 0 8px 8px; border-left: 3px solid #2668b0; color: #2668b0; font-size: 24px; line-height: 1; white-space: nowrap; }
+
+.tonight { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 46px; padding: 0; border: 0; }
+.tonight legend { margin-bottom: 14px; font-weight: 700; font-size: 32px; line-height: 1; }
+.tonight label { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 3px solid var(--ink); font-weight: 600; font-size: 21px; line-height: 1.15; cursor: pointer; }
+.tonight label:has(:checked) { background: var(--good); border-color: var(--good); color: #fff; }
+.tonight input { flex: none; width: 26px; height: 26px; accent-color: var(--ink); }
+
+@media (max-width: 900px) {
+  .signs { grid-template-columns: 1fr 1fr; gap: 26px 16px; }
+  .signs p { font-size: 22px; }
+  .facts, .tonight { grid-template-columns: minmax(0, 1fr); }
+  .spread-line span { width: 86px; font-size: 16px; }
+  .spread-line span:first-of-type { width: 84px; }
+}

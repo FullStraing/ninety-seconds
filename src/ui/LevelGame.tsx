@@ -5,7 +5,6 @@ import { doLevelFuture, dropLevelFuture, getLevelClip, getLevelFutureClip, level
 import type { LevelClipView, LevelSummary } from './api.ts'
 import { FutureCards } from './FutureCards.tsx'
 import { Hud, LOW_GAUGE } from './Hud.tsx'
-import { LevelEnd } from './LevelEnd.tsx'
 import { marksOf } from './marks.ts'
 import { Decide, filled, NotFilmed, Propose } from './Propose.tsx'
 import { Stage } from './Stage.tsx'
@@ -13,8 +12,7 @@ import { Waiting } from './Waiting.tsx'
 
 interface Props {
   readonly first: LevelSummary
-  readonly onNew: () => void
-  readonly onHome: () => void
+  readonly onEnd: (level: LevelSummary) => void
 }
 /** opening: the danger starts in the player's photo. propose, then waiting for the future, then decide. */
 type Phase = 'opening' | 'propose' | 'waiting' | 'decide' | 'deciding'
@@ -31,7 +29,7 @@ const waitFor = async (clip: Promise<LevelClipView>): Promise<LevelClipView> => 
 }
 
 /** A level made from photos. Every action is filmed as a future from the player's own place before the player decides. */
-export function LevelGame({ first, onNew, onHome }: Props) {
+export function LevelGame({ first, onEnd }: Props) {
   const [level, setLevel] = useState(first)
   const [phase, setPhase] = useState<Phase>('opening')
   const [present, setPresent] = useState<LevelClipView | null>(null)
@@ -42,7 +40,6 @@ export function LevelGame({ first, onNew, onHome }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const isWaiting = phase === 'opening' || phase === 'waiting'
   const busy = isWaiting || phase === 'deciding'
-  const asked = filled(moves)
 
   useEffect(() => {
     let current = true
@@ -63,13 +60,12 @@ export function LevelGame({ first, onNew, onHome }: Props) {
     setPhase(back)
   }
 
-  async function see(event: FormEvent) {
-    event.preventDefault()
-    if (asked.length === 0 || phase !== 'propose') return
+  async function see(wanted: readonly string[]) {
+    if (wanted.length === 0 || phase !== 'propose') return
     setError(null)
     setPhase('waiting')
     try {
-      const next = await seeLevelFuture(level.id, asked)
+      const next = await seeLevelFuture(level.id, wanted)
       const seen = next.game?.previews ?? []
       if (seen.length === 0) throw new Error('No future came back. Try again.')
       // All futures are filmed at the same time from the same frame, and appear together.
@@ -158,8 +154,8 @@ export function LevelGame({ first, onNew, onHome }: Props) {
           )}
           {isComparing && !isThree && <button type="button" className="secondary" onClick={() => decide(null)} disabled={busy}>CHANGE MY MIND <small>-{THINK_SECONDS}s</small></button>}
           {isWatching && <NotFilmed refused={refused} />}
-          {!ending && !isWatching && <Propose moves={moves} onChange={setMoves} onSubmit={see} busy={busy} input={input} three={game.three} onThree={showThree} />}
-          {isOver && <LevelEnd isWon={ending === 'won'} solution={game.solution} onNew={onNew} onHome={onHome} />}
+          {!ending && !isWatching && <Propose moves={moves} onChange={setMoves} onSubmit={(event: FormEvent) => { event.preventDefault(); void see(filled(moves)) }} hints={game.hints} onHint={(hint) => see([hint])} busy={busy} input={input} three={game.three} onThree={showThree} />}
+          {isOver && <button type="button" className="primary is-big" onClick={() => onEnd(level)} autoFocus>SEE YOUR REPORT</button>}
           {error && <p className="error" role="alert">{error}</p>}
         </section>
       )}

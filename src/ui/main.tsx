@@ -9,7 +9,8 @@ import './css/start.css'
 import './css/game.css'
 import './css/cards.css'
 import './css/create.css'
-import './css/debrief.css'
+import './css/report.css'
+import './css/report-real.css'
 import './css/motion.css'
 
 const root = document.getElementById('root')

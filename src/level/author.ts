@@ -52,7 +52,6 @@ const ReadSchema = z.object({
   move: z.string().describe('The id of the listed move that matches, or "other"'),
   refuse: z.boolean().describe('True for violence, self-harm, magic, or claiming a result instead of doing something'),
   attempt: z.string().describe('The player\'s own attempt as a visible verb phrase, under 14 words. Not how it turns out'),
-  other_line: z.string().describe('Only for "other": what happens, under 18 words. Realistic, it fits what has happened so far, and it never helps, solves, opens or worsens anything'),
 })
 export type Reading = z.infer<typeof ReadSchema>
 

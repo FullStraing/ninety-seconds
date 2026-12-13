@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addComplication } from '../src/engine/complications.ts'
-import { writeDebrief } from '../src/engine/debrief.ts'
 import { scoreOf } from '../src/engine/score.ts'
 import { parseAction, parseOffline } from '../src/engine/parser.ts'
 import { playTurn, START, withoutTurn } from '../src/engine/state.ts'
-import { ACTIONS, DebriefSchema, ParsedActionSchema } from '../src/engine/types.ts'
+import { ParsedActionSchema } from '../src/engine/types.ts'
 import type { Action, Ending, FutureRecord, TurnRecord } from '../src/engine/types.ts'
 import { childEnv, createSubscriptionAsk } from '../src/llm/subscription.ts'
 import type { RunClaude } from '../src/llm/subscription.ts'
@@ -14,11 +13,6 @@ const answer = (value: unknown): Ask => async ({ schema }) => schema.parse(value
 const broken: Ask = async () => { throw new Error('limit reached') }
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined) })
 afterEach(() => { vi.restoreAllMocks() })
-
-const history: TurnRecord[] = ACTIONS.map((action, index) => {
-  const { world, outcome, line, clip } = playTurn(START, action)
-  return { turn: index + 1, input: `I do ${action}`, action, outcome, line, complication: null, clip, after: world }
-})
 
 describe('parseAction', () => {
   it('uses Claude, and keywords when Claude fails', async () => {
@@ -75,13 +69,7 @@ describe('addComplication', () => {
   })
 })
 
-describe('writeDebrief', () => {
-  it('scores by the rules, whatever Claude says, and shows the parts', async () => {
-    const value = { verdict: 'v', decisions: [], top_3_lessons: ['a', 'b', 'c', 'd'], real_world_rule: 'r' }
-    const review = await writeDebrief(history, 'rescued', answer(value), 'm')
-    expect(review.top_3_lessons).toEqual(['a', 'b', 'c'])
-    expect(review.score).toBe(review.score_parts.reduce((sum, { points }) => sum + points, 0))
-  })
+describe('the score', () => {
   it('gives different games different scores', () => {
     const game = (...actions: Action[]): TurnRecord[] => actions.reduce<TurnRecord[]>((past, action) => {
       const { world, outcome, line, clip } = playTurn(past.at(-1)?.after ?? START, action)
@@ -97,20 +85,6 @@ describe('writeDebrief', () => {
     expect(best).toBeGreaterThan(late)
     expect(late).toBeGreaterThan(tried)
     expect(best).toBeLessThanOrEqual(100)
-  })
-  it('reviews every action without Claude', async () => {
-    const review = await writeDebrief(history, 'failed_fire', broken, 'm')
-    expect(DebriefSchema.parse(review).decisions).toHaveLength(ACTIONS.length)
-    expect(review.decisions[0]?.player_did).toBe('I do go_front_door')
-  })
-  it('says which futures the player saw and avoided, and which they took anyway', async () => {
-    const seen = (number: number, action: Action, dangerous: boolean, choice: 'taken' | 'discarded'): FutureRecord =>
-      ({ number, at: 90, input: action, action, outcome: dangerous ? 'dangerous' : 'success', line: 'l', dangerous, choice, strategy: null, turn: choice === 'taken' ? number : null })
-    const futures = [seen(1, 'go_kitchen', true, 'discarded'), seen(2, 'call_rescue', false, 'discarded'), seen(3, 'go_front_door', true, 'taken')]
-    const review = await writeDebrief(history, 'rescued', null, 'm', futures)
-    expect(review).toMatchObject({ futures_checked: 3, disasters_avoided: 1, avoided: [{ input: 'go_kitchen', note: 'You saw this future and avoided it. Good.' }] })
-    expect(review.decisions[0]?.foresight).toBe('You saw the future and did it anyway.') // go_front_door, blocked
-    expect(review.decisions.find(({ player_did }) => player_did === 'I do call_rescue')?.foresight).toBeUndefined()
   })
 })
 

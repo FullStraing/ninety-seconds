@@ -9,23 +9,6 @@ export const STRATEGY_LABELS: Record<Strategy, string> = { fast: 'FAST AND RISKY
 /** ready: not used yet. choosing: the player is looking at them. used: gone for the rest of the game. */
 export type ThreeFutures = 'ready' | 'choosing' | 'used'
 
-interface Lived {
-  readonly strategy: Strategy
-  /** It did not work, or the game was lost with it. */
-  readonly hurt: boolean
-  readonly survived: boolean
-  readonly cost: number
-  /** What runs out, such as oxygen. */
-  readonly gauge: string
-}
-/** What the instructor says about the one future of three that the player lived. */
-export function noteOn({ strategy, hurt, survived, cost, gauge }: Lived): string {
-  if (hurt) return 'You saw all three futures and chose this one.'
-  if (strategy === 'safe') return 'You chose the safest of the three. That is what an instructor would pick.'
-  if (strategy === 'fast') return `You took the risky one${survived ? ' and survived' : ''}. It cost you ${cost}% of your ${gauge}.`
-  return `You chose the unusual one. It cost you ${cost}% of your ${gauge}, and extra seconds.`
-}
-
 /** The trade-off. Running saves seconds and costs air, staying low saves air and costs seconds. */
 const PACE: Record<Strategy, { readonly seconds: number; readonly smoke: number }> = {
   fast: { seconds: -5, smoke: 1.5 },
@@ -86,3 +69,33 @@ export function candidatesFrom(world: World): readonly Candidate[] {
     return [...found, { strategy, action, goesTo, headline, attempt, result: playTurn(world, action, null, goesTo, PACE[strategy]) }]
   }, [])
 }
+
+interface Hint {
+  readonly action: Action
+  readonly text: string
+  readonly when: (world: World) => boolean
+}
+/** Moves worth trying, in plain words the parser knows. The front door is the tempting one. */
+const HINTS: readonly Hint[] = [
+  { action: 'go_window', text: 'Wait for the ladder', when: (world) => isOutside(world) && world.flags.called_rescue },
+  { action: 'shout_help', text: 'Shout for help', when: (world) => isOutside(world) && !world.flags.called_rescue },
+  { action: 'go_bedroom', text: 'Go back to the bedroom', when: ({ location }) => ['hallway', 'kitchen_door', 'bathroom'].includes(location) },
+  { action: 'call_rescue', text: 'Call 911', when: isInside },
+  { action: 'go_window', text: 'Climb out to the balcony', when: ({ location, flags }) => location === 'window' && flags.window_open },
+  { action: 'seal_door', text: 'Seal the gap under the door', when: isInside },
+  { action: 'break_window', text: 'Smash the window with the chair', when: isInside },
+  { action: 'signal_window', text: 'Wave your phone light at the window', when: isInside },
+  { action: 'go_front_door', text: 'Run out through the front door', when: isInside },
+]
+export const MAX_HINTS = 3
+/** What the player can press instead of typing. Moves with a stored film come first: they are the sharpest and the fastest. */
+export function hintsFrom(world: World, seen: readonly string[], hasFilm: (action: Action) => boolean): readonly string[] {
+  const open = HINTS.filter(({ action, text, when }) => when(world) && !seen.includes(text) && withoutTurn(world, action) === null)
+  return [...open.filter(({ action }) => hasFilm(action)), ...open.filter(({ action }) => !hasFilm(action))].slice(0, MAX_HINTS).map(({ text }) => text)
+}
+
+/** The action behind a hint. A pressed hint needs nobody to read it. */
+export const actionOfHint = (input: string): Action | null => HINTS.find(({ text }) => text === input)?.action ?? null
+
+/** Mistakes people make. SKIP TO REPORT makes one now and then, so no two reports are the same. */
+export const MISTAKES: readonly Action[] = ['go_front_door', 'wait', 'go_kitchen', 'use_elevator']

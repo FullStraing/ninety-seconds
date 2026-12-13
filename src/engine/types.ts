@@ -56,6 +56,8 @@ export interface TurnRecord {
   readonly complication: string | null
   readonly clip: ClipKey
   readonly after: World
+  /** Played by the game itself, after SKIP TO REPORT. */
+  readonly isAuto?: true
 }
 
 /** A future the player watched before deciding. Taken futures became a turn, discarded ones cost thinking time. */
@@ -75,6 +77,8 @@ export interface FutureRecord {
   readonly strategy: 'fast' | 'safe' | 'creative' | null
   /** The turn it became, for a taken future. */
   readonly turn: number | null
+  /** What would have been left after it. */
+  readonly after: { readonly time: number; readonly gauge: number }
 }
 
 /** Moves the game will not play or film. They cost no turn. */
@@ -92,28 +96,3 @@ export const ParsedActionSchema = z.object({
   visual: z.string().describe('The attempt only, as a third-person verb phrase under 16 words, for example "swings a wooden chair at the window". Never say how it turns out.'),
 })
 export type ParsedAction = z.infer<typeof ParsedActionSchema>
-
-/** Claude writes the review. The score comes from the rules. */
-export const ReviewSchema = z.object({
-  verdict: z.string(),
-  decisions: z.array(z.object({
-    turn: z.number(),
-    player_did: z.string(),
-    assessment: z.enum(['good', 'risky', 'fatal']),
-    why: z.string(),
-    better: z.string(),
-  })),
-  top_3_lessons: z.array(z.string()),
-  real_world_rule: z.string(),
-})
-export const DebriefSchema = ReviewSchema.extend({
-  decisions: z.array(ReviewSchema.shape.decisions.element.extend({ foresight: z.string().optional() })),
-  avoided: z.array(z.object({ at: z.number(), input: z.string(), note: z.string() })),
-  futures_checked: z.number(),
-  disasters_avoided: z.number(),
-  /** Only when the player looked at THREE FUTURES. */
-  three: z.object({ seen: z.number(), lived: z.string(), note: z.string() }).nullable(),
-  score: z.number(),
-  score_parts: z.array(z.object({ label: z.string(), points: z.number(), max: z.number() })),
-})
-export type Debrief = z.infer<typeof DebriefSchema>

@@ -4,7 +4,7 @@ import type { Refused } from '../server/game.ts'
 import type { Simulator } from '../video/types.ts'
 import { PhotoError, readMove, writeStory } from './author.ts'
 import type { Strategy, ThreeFutures } from '../engine/strategies.ts'
-import { freeAnswer, playMove, solve, startOf, threeFrom } from './engine.ts'
+import { freeAnswer, isReady, playMove, solve, startOf, threeFrom } from './engine.ts'
 import { CUE_MS } from '../video/fastpan.ts'
 import { stillFrom } from '../video/ffmpeg.ts'
 import { createLevelFilm } from './film.ts'
@@ -13,9 +13,21 @@ import { matchMove } from './match.ts'
 import { sceneFor, tapeOf } from './tapes.ts'
 import type { Scene, Tape } from './tapes.ts'
 import { introOf, MAX_TURNS, THINK_SECONDS } from './types.ts'
-import type { LevelEnding, LevelWorld, Story } from './types.ts'
+import type { LevelEnding, LevelWorld, Move, Story } from './types.ts'
 
 const MAX_LEVELS = 20
+const DETOUR_CHANCE = 0.35
+const MAX_HINTS = 3
+
+/** Open moves to press instead of typing: first those with a stored film, then the shortest way out. */
+function hintsOf({ story, world, tape, futures }: Play): readonly string[] {
+  const turnedDown = futures.filter(({ choice }) => choice === 'discarded').map(({ input }) => input)
+  const way = solve(story, world)?.[0]
+  const rank = (move: Move): number => (sceneFor(tape, move.id, world.done) ? 0 : 2) + (move === way ? 0 : 1)
+  return story.moves
+    .filter((move) => isReady(world, move) && freeAnswer(story, world, move) === null && !world.done.includes(move.id) && !turnedDown.includes(move.headline))
+    .toSorted((a, b) => rank(a) - rank(b)).slice(0, MAX_HINTS).map(({ headline }) => headline)
+}
 
 export interface LevelDeps {
   readonly ask: Ask
@@ -27,6 +39,7 @@ export interface LevelDeps {
   readonly timeoutMs: number
   /** How long a stored film waits before it appears. */
   readonly cueMs?: number
+  readonly random?: () => number
 }
 export class LevelError extends Error {
   readonly status: 404 | 409 | 422
@@ -42,6 +55,8 @@ export interface LevelRecord {
   readonly line: string
   readonly worked: boolean
   readonly after: LevelWorld
+  /** Played by the game itself, after SKIP TO REPORT. */
+  readonly isAuto?: true
 }
 /** A future the player watched. Taken ones became a turn, discarded ones cost thinking time. */
 export interface LevelFuture {
@@ -56,6 +71,8 @@ export interface LevelFuture {
   readonly choice: 'taken' | 'discarded' | 'unlived'
   readonly strategy: Strategy | null
   readonly turn: number | null
+  /** What would have been left after it. */
+  readonly after: { readonly time: number; readonly gauge: number }
 }
 /** The future the player is watching. Nothing in it has happened yet. */
 export interface LevelPreview {
@@ -121,6 +138,8 @@ export interface LevelSummary {
     readonly refused: readonly Refused[]
     readonly futures: readonly LevelFuture[]
     readonly three: ThreeFutures
+    /** Moves the player can press instead of typing. */
+    readonly hints: readonly string[]
     /** True when its main films were made in advance. */
     readonly recorded: boolean
   } | null
@@ -129,6 +148,7 @@ export interface LevelSummary {
 export function createLevels(deps: LevelDeps) {
   const levels = new Map<string, Level>()
   const film: LevelFilm = createLevelFilm(deps.camera, deps.seconds, deps.timeoutMs)
+  const random = deps.random ?? Math.random
   const clipPath = (id: string, name: string | number): string => `${deps.clipsDir}/${id}-${name}.mp4`
 
   const find = (id: string): Level => {
@@ -195,8 +215,9 @@ export function createLevels(deps: LevelDeps) {
       id, state, error,
       game: {
         title: story.title, premise: story.premise, intro: introOf(story), goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, previews, refused, futures, three, recorded: tape !== null,
+        hints: ending ? [] : hintsOf(play),
         places: Object.fromEntries(story.places.map((place) => [place.id, place.name])),
-        solution: ending ? (solve(story)?.map(({ does }) => does) ?? null) : null,
+        solution: ending ? (solve(story)?.map(({ headline }) => headline) ?? null) : null,
       },
     }
   }
@@ -204,25 +225,27 @@ export function createLevels(deps: LevelDeps) {
   /** Reads one move and decides what would happen. Nothing is filmed and the game does not change. */
   async function judge(play: Play, input: string) {
     const { story, world, history, tape } = play
-    const known = tape && matchMove(input, story, world)
-    const reading = known ? { move: known.id, refuse: false, attempt: known.attempt, other_line: '' } : await readMove(input, story, world, history.map(({ line }) => line), deps.ask, deps.fastModel)
+    const known = story.moves.find(({ headline }) => headline === input) ?? (tape && matchMove(input, story, world))
+    const reading = known ? { move: known.id, refuse: false, attempt: known.attempt } : await readMove(input, story, world, history.map(({ line }) => line), deps.ask, deps.fastModel)
     if (reading.refuse) throw new LevelError('A real person here could not or should not do that. Choose something else.', 422)
     const move = story.moves.find(({ id: key }) => key === reading.move) ?? null
-    const free = move && freeAnswer(story, world, move)
+    // Filming "looks around" for a move this place does not have only confuses, so it costs nothing and is not filmed.
+    if (!move) throw new LevelError('That is not possible here. Try something else.', 422)
+    const free = freeAnswer(story, world, move)
     if (free) throw new LevelError(free, 422)
-    return { input, reading, move, result: playMove(story, world, move, reading.other_line) }
+    return { input, reading, move, result: playMove(story, world, move) }
   }
   type Judged = Pick<Awaited<ReturnType<typeof judge>>, 'input' | 'move' | 'result'> & { readonly reading: { readonly attempt: string }; readonly strategy?: Strategy }
 
   /** Films one decided move from the frame the player is looking at, so every future branches from the same present. */
   function shoot(id: string, play: Play, { input, reading, move, result, strategy }: Judged, number: number) {
     const { story, world, history, clips, tape } = play
-    const own = !move ? 'looks around, and nothing changes' : result.worked ? move.shows : move.shows_blocked
+    const own = result.worked ? move.shows : move.shows_blocked
     const shown = result.ending === 'won' ? `${own}, then ${story.win_shows}` : result.ending === 'lost' ? story.lose_shows : own
     const before = clips.at(-1)
     if (!before) throw new Error('The level has no opening clip')
-    const scene = move && result.worked ? sceneFor(tape, move.id, world.done) : null
-    const live = ({ view }: LevelClip) => film.turn({ story, view, place: result.world.place, way: move?.way ?? null, attempt: reading.attempt || move?.attempt || 'looks around', arrives: move?.arrives ?? null, result: shown, isLast: result.ending !== null, before: world.done, after: result.world.done, path: clipPath(id, `future-${number}`) })
+    const scene = result.worked ? sceneFor(tape, move.id, world.done) : null
+    const live = ({ view }: LevelClip) => film.turn({ story, view, place: result.world.place, way: move.way, attempt: reading.attempt || move.attempt, arrives: move.arrives, result: shown, isLast: result.ending !== null, before: world.done, after: result.world.done, path: clipPath(id, `future-${number}`) })
     const clip = before.then((last) => tape && scene ? playScene(tape, scene, last.view, result.world.place).catch(() => live(last)) : live(last))
     const record: LevelRecord = { turn: result.world.turn, input, line: result.line, worked: result.worked, after: result.world }
     const preview: LevelPreview = { number, input, line: result.line, worked: result.worked, dangerous: !result.worked || result.ending === 'lost', after: result.world, ending: result.ending, strategy: strategy ?? null, seen: scene?.seen ?? null }
@@ -238,7 +261,7 @@ export function createLevels(deps: LevelDeps) {
     })))
     const { valid, refused } = answers.reduce<{ readonly valid: readonly Judged[]; readonly refused: readonly Refused[] }>((sorted, answer) => {
       if (!('option' in answer)) return { ...sorted, refused: [...sorted.refused, answer] }
-      const same = sorted.valid.find(({ move }) => move?.id === answer.option.move?.id)
+      const same = sorted.valid.find(({ move }) => move.id === answer.option.move.id)
       return same ? { ...sorted, refused: [...sorted.refused, { input: answer.input, error: `Same future as "${same.input}". Choose something else.` }] } : { ...sorted, valid: [...sorted.valid, answer.option] }
     }, { valid: [], refused: [] })
     if (valid.length === 0) throw new LevelError(refusalOf(refused), 422)
@@ -262,10 +285,12 @@ export function createLevels(deps: LevelDeps) {
     if (inputs.length === 0 || inputs.length > MAX_FUTURES) throw new LevelError(`Propose 1 to ${MAX_FUTURES} actions.`, 422)
     levels.set(id, { ...level, busy: true })
     try {
-      levels.set(id, { ...level, play: await decide(id, play, inputs) })
+      const decided = await decide(id, play, inputs)
+      if (find(id).play?.ending) throw new LevelError('This game is over.', 409)
+      levels.set(id, { ...level, play: decided })
       return summary(id)
     } catch (error) {
-      levels.set(id, level)
+      if (!find(id).play?.ending) levels.set(id, level)
       throw error
     }
   }
@@ -292,7 +317,7 @@ export function createLevels(deps: LevelDeps) {
     return { level, play }
   }
   const watched = (seen: LevelPreview, at: number, choice: LevelFuture['choice'], turn: number | null): LevelFuture =>
-    ({ number: seen.number, at, input: seen.input, line: seen.line, dangerous: seen.dangerous, choice, strategy: seen.strategy, turn })
+    ({ number: seen.number, at, input: seen.input, line: seen.line, dangerous: seen.dangerous, choice, strategy: seen.strategy, turn, after: { time: seen.after.time, gauge: seen.after.gauge } })
   /** Every future watched in this turn and not taken, for the log and the report. */
   const turnedDown = (play: Play, taken: number | null): readonly LevelFuture[] =>
     play.previews.filter(({ number }) => number !== taken).map((seen) => watched(seen, play.world.time, seen.strategy ? 'unlived' : 'discarded', null))
@@ -320,6 +345,48 @@ export function createLevels(deps: LevelDeps) {
       play: { ...play, world: { ...play.world, time }, ending: time === 0 ? 'lost' : null, previews: [], refused: [], pending: [], futures: [...play.futures, ...turnedDown(play, null)] },
     })
     return summary(id)
+  }
+
+  /** One turn played by the game itself: mostly the way out, now and then any other open move. Nothing is filmed. */
+  function autoTurn(play: Play): Play {
+    const { story, world, history, futures } = play
+    const open = story.moves.filter((move) => freeAnswer(story, world, move) === null && !world.done.includes(move.id))
+    const way = solve(story, world)?.[0]
+    const any = open[Math.floor(random() * open.length)]
+    const chosen = (way && random() >= DETOUR_CHANCE ? way : any) ?? way ?? null
+    const options = [...open.filter((move) => move !== chosen).slice(0, MAX_FUTURES - 1), ...(chosen ? [chosen] : [])]
+    const result = playMove(story, world, chosen)
+    const record: LevelRecord = { turn: result.world.turn, input: chosen?.headline ?? 'Wait', line: result.line, worked: result.worked, after: result.world, isAuto: true }
+    const seen = options.map((move, index): LevelFuture => {
+      const { world: after, worked, line, ending } = playMove(story, world, move)
+      return { number: futures.length + 1 + index, at: world.time, input: move.headline, line, dangerous: !worked || ending === 'lost', choice: move === chosen ? 'taken' : 'discarded', strategy: null, turn: move === chosen ? after.turn : null, after: { time: after.time, gauge: after.gauge } }
+    })
+    return { ...play, world: result.world, history: [...history, record], ending: result.ending, futures: [...futures, ...seen] }
+  }
+
+  /** SKIP TO REPORT: the game plays the rest at once, by the same rules. */
+  function finish(id: string): LevelSummary {
+    // It may be pressed while a move is still being read. That move is dropped.
+    const level = find(id)
+    const { play } = level
+    if (!play) throw new LevelError('The level is not ready yet.', 409)
+    if (play.ending) throw new LevelError('This game is over.', 409)
+    const played = (now: Play): Play => (now.ending ? now : played(autoTurn(now)))
+    levels.set(id, { ...level, busy: false, play: played({ ...play, previews: [], refused: [], pending: [], three: 'used' }) })
+    return summary(id)
+  }
+
+  /** A picture of a turn for the report: from its film, from a stored film, or the photo of the place. */
+  async function still(id: string, turn: number): Promise<Uint8Array> {
+    const { play } = find(id)
+    const record = play?.history[turn - 1]
+    if (!play || !record) throw new LevelError('No such turn.', 404)
+    const before = play.history[turn - 2]?.after.done ?? []
+    const move = play.story.moves.find(({ id: key }) => record.worked && record.after.done.includes(key) && !before.includes(key))
+    const scene = move ? sceneFor(play.tape, move.id, before) : null
+    const path = (await play.clips[turn])?.path ?? (play.tape && scene ? `${play.tape.dir}/${scene.file}.mp4` : null)
+    const frame = path ? await stillFrom(path, 'last').catch(() => null) : null
+    return frame ? new Uint8Array(frame) : photo(id, record.after.place)
   }
 
   async function futureClip(id: string, number: number): Promise<LevelClip> {
@@ -350,6 +417,6 @@ export function createLevels(deps: LevelDeps) {
     return frame
   }
 
-  return { create, start, summary, photo, now, foresee, preview, commit, discard, clip, futureClip }
+  return { create, start, summary, photo, now, still, foresee, preview, commit, discard, finish, clip, futureClip }
 }
 export type Levels = ReturnType<typeof createLevels>

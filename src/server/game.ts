@@ -1,17 +1,18 @@
 import { addComplication } from '../engine/complications.ts'
-import { writeDebrief } from '../engine/debrief.ts'
 import { parseAction } from '../engine/parser.ts'
 import { isDangerous } from '../engine/score.ts'
-import { candidatesFrom } from '../engine/strategies.ts'
+import { actionOfHint, candidatesFrom, MISTAKES } from '../engine/strategies.ts'
 import type { Strategy, ThreeFutures } from '../engine/strategies.ts'
 import { playTurn, START, think, withoutTurn } from '../engine/state.ts'
-import type { Debrief, Ending, FutureRecord, ParsedAction, TurnRecord, World } from '../engine/types.ts'
+import type { Action, Ending, FutureRecord, ParsedAction, TurnRecord, World } from '../engine/types.ts'
 import type { Ask } from '../llm/types.ts'
 import type { Film, ShotResult, View } from '../video/fastpan.ts'
-import { ATTEMPTS, deedOf, roomFor, spotOf } from '../video/scenes.ts'
+import { ATTEMPTS, deedOf, clipOf, preparedFor, roomFor, spotOf } from '../video/scenes.ts'
 
 const MAX_GAMES = 50
 const MAX_SEED = 999_999
+const MISTAKE_CHANCE = 0.3
+const MISTAKE_WORDS: Partial<Record<Action, string>> = { go_front_door: 'Run out through the front door', wait: 'Wait and see', go_kitchen: 'Fight the fire in the kitchen', use_elevator: 'Run for the elevator' }
 const REFUSALS: Record<Exclude<ParsedAction['refusal'], 'none'>, string> = {
   jump: 'You are on the fifth floor. A jump is not a way out. Choose something else.',
   violence: 'This game is about getting everyone out alive. Choose something else.',
@@ -60,7 +61,6 @@ export interface GameDeps {
   /** The view after the intro clip. */
   readonly opening: () => Promise<View>
   readonly fastModel: string
-  readonly debriefModel: string
   readonly clipsDir: string
   readonly random?: () => number
 }
@@ -94,7 +94,6 @@ interface Session {
   readonly shots: readonly Promise<ShotResult>[]
   /** One clip per future watched, taken or not. */
   readonly futureShots: readonly Promise<ShotResult>[]
-  readonly debrief: Promise<Debrief> | null
   /** Ends with what the player saw last in the present, so every future starts there. */
   readonly view: Promise<View>
 }
@@ -111,25 +110,30 @@ export function createGames(deps: GameDeps) {
     return session
   }
   const clipPath = (id: string, future: number): string => `${deps.clipsDir}/${id}-future-${future}.mp4`
-  const reviewOf = (game: Game) => (game.ending ? writeDebrief(game.history, game.ending, deps.ask, deps.debriefModel, game.futures) : null)
+  const random = deps.random ?? Math.random
 
   function start(): Game {
     const oldest = sessions.size >= MAX_GAMES ? sessions.keys().next().value : undefined
     if (oldest) sessions.delete(oldest)
     const game: Game = { id: crypto.randomUUID(), world: START, history: [], futures: [], previews: [], refused: [], three: 'ready', ending: null }
-    sessions.set(game.id, { game, busy: false, pending: [], shots: [], futureShots: [], debrief: null, view: deps.opening() })
+    sessions.set(game.id, { game, busy: false, pending: [], shots: [], futureShots: [], view: deps.opening() })
     return game
   }
 
   /** Reads one option and decides what would happen. Nothing is filmed and the game does not change. */
-  async function judge(world: World, input: string): Promise<Judged> {
-    const [parsed, complication] = await Promise.all([
-      parseAction(input, world, deps.ask, deps.fastModel),
+  async function judge({ world, history }: Game, input: string): Promise<Judged> {
+    const hint = actionOfHint(input)
+    const [parsed, idea] = await Promise.all([
+      hint ? { action: hint, refusal: 'none' as const, goes_to: 'none' as const, detail: input, visual: ATTEMPTS[hint] ?? '' } : parseAction(input, world, deps.ask, deps.fastModel),
       addComplication(input, world, deps.ask, deps.fastModel, deps.random),
     ])
     if (parsed.refusal !== 'none') throw new GameError(REFUSALS[parsed.refusal], 422)
     const free = withoutTurn(world, parsed.action, parsed.goes_to)
     if (free) throw new GameError(free, 422)
+    const plain = playTurn(world, parsed.action, null, parsed.goes_to)
+    if (parsed.action === 'other' && plain.ending === null) throw new GameError('That would not help here. Try something else.', 422)
+    // A stored film cannot show a surprise, so nothing is told that cannot be seen.
+    const complication = preparedFor(plain.clip, parsed.action, history.map(({ action }) => action)) ? null : idea
     return { input, parsed, complication: complication?.text ?? null, result: playTurn(world, parsed.action, complication, parsed.goes_to) }
   }
 
@@ -148,7 +152,7 @@ export function createGames(deps: GameDeps) {
     const shot = view.then((last) => deps.film({
       clip: result.clip, room, spot: spotOf(parsed.action, room),
       outcome: result.ending?.startsWith('failed') ? undefined : deedOf(parsed.action, room),
-      prepared: result.clip === 'escape_window' ? 'escape_window' : strategy && world.turn === 0 ? `three-${strategy}` : undefined, attempt: parsed.visual || ATTEMPTS[parsed.action],
+      prepared: preparedFor(result.clip, parsed.action, game.history.map(({ action }) => action)), attempt: parsed.visual || ATTEMPTS[parsed.action],
       complication, seed: 1 + Math.floor(Math.random() * MAX_SEED), path: clipPath(id, number),
       smokeLevel: world.smoke_level, windowOpen: result.world.flags.window_open, view: last,
     }))
@@ -158,8 +162,7 @@ export function createGames(deps: GameDeps) {
 
   /** Reads every option from the same world. A refused option is reported alone, unless none is left. */
   async function decide(session: Session, inputs: readonly string[]) {
-    const { world } = session.game
-    const answers = await Promise.all(inputs.map((input) => judge(world, input).then((option) => ({ input, option }), (error: unknown) => {
+    const answers = await Promise.all(inputs.map((input) => judge(session.game, input).then((option) => ({ input, option }), (error: unknown) => {
       if (error instanceof GameError) return { input, error: error.message }
       throw error
     })))
@@ -190,13 +193,14 @@ export function createGames(deps: GameDeps) {
     sessions.set(id, { ...session, busy: true })
     try {
       const { shots, refused } = await decide(session, inputs)
+      if (find(id).game.ending) throw new GameError('This game is over.', 409)
       const game: Game = { ...session.game, previews: shots.map(({ preview: seen }) => seen), refused }
       sessions.set(id, {
         ...session, game, pending: shots.map(({ pending }) => pending), futureShots: [...session.futureShots, ...shots.map(({ shot }) => shot)],
       })
       return game
     } catch (error) {
-      sessions.set(id, session)
+      if (!find(id).game.ending) sessions.set(id, session)
       throw error
     }
   }
@@ -217,6 +221,7 @@ export function createGames(deps: GameDeps) {
   const watched = (preview: Preview, { action }: TurnRecord, at: number, choice: FutureRecord['choice'], turn: number | null): FutureRecord => ({
     number: preview.number, at, input: preview.input, action, outcome: preview.outcome,
     line: preview.line, dangerous: preview.dangerous, choice, strategy: preview.strategy, turn,
+    after: { time: preview.after.time_left_sec, gauge: preview.after.oxygen },
   })
 
   function pendingOf(id: string) {
@@ -245,7 +250,7 @@ export function createGames(deps: GameDeps) {
     const game: Game = { ...chosen.next, three: session.game.three === 'choosing' ? 'used' : session.game.three, futures }
     const shot = session.futureShots[seen.number - 1] as Promise<ShotResult>
     sessions.set(id, {
-      ...session, game, pending: [], shots: [...session.shots, shot], debrief: reviewOf(game), view: shot.then(({ view }) => view),
+      ...session, game, pending: [], shots: [...session.shots, shot], view: shot.then(({ view }) => view),
     })
     return game
   }
@@ -257,7 +262,7 @@ export function createGames(deps: GameDeps) {
     const { world, ending } = think(session.game.world)
     const futures = [...session.game.futures, ...turnedDown(previews, pending, session.game.world.time_left_sec, null)]
     const game: Game = { ...session.game, world, ending, previews: [], refused: [], futures }
-    sessions.set(id, { ...session, game, pending: [], debrief: reviewOf(game) })
+    sessions.set(id, { ...session, game, pending: [] })
     return game
   }
 
@@ -275,12 +280,45 @@ export function createGames(deps: GameDeps) {
     return shot
   }
 
-  async function debrief(id: string): Promise<Debrief> {
-    const { debrief: review } = find(id)
-    if (!review) throw new GameError('The game is still going.', 409)
-    return review
+  /** One turn played by the game itself: usually one of the proposed moves, now and then a mistake. Nothing is filmed. */
+  function autoTurn(game: Game): Game {
+    const { world, history, futures } = game
+    const pick = <T>(list: readonly T[]): T | undefined => list[Math.floor(random() * list.length)]
+    const proposed = candidatesFrom(world).map(({ action, headline, result }) => ({ action, input: headline, result }))
+    const mistakes = MISTAKES.filter((action) => !history.some((turn) => turn.action === action)).map((action) => ({ action, input: MISTAKE_WORDS[action] ?? action, result: playTurn(world, action) }))
+    const options = [...proposed, ...mistakes.slice(0, 1)]
+    const chosen = pick(world.location !== 'balcony' && random() < MISTAKE_CHANCE ? mistakes : proposed) ?? options[0]
+    if (!chosen) return { ...game, ending: think({ ...world, time_left_sec: 0 }).ending }
+    const at = world.time_left_sec
+    const seen = [...options.filter(({ action }) => action !== chosen.action), chosen]
+    const record: TurnRecord = { turn: chosen.result.world.turn, input: chosen.input, action: chosen.action, outcome: chosen.result.outcome, line: chosen.result.line, complication: null, clip: chosen.result.clip, after: chosen.result.world, isAuto: true }
+    const watchedNow = seen.map(({ action, input, result }, index): FutureRecord => ({
+      number: futures.length + 1 + index, at, input, action, outcome: result.outcome, line: result.line, dangerous: isDangerous(action, result.outcome, result.ending),
+      choice: action === chosen.action ? 'taken' : 'discarded', strategy: null, turn: action === chosen.action ? record.turn : null,
+      after: { time: result.world.time_left_sec, gauge: result.world.oxygen },
+    }))
+    return { ...game, world: chosen.result.world, history: [...history, record], futures: [...futures, ...watchedNow], ending: chosen.result.ending }
   }
 
-  return { start, preview, three, commit, discard, clip, futureClip, debrief }
+  /** SKIP TO REPORT: the game plays the rest at once, by the same rules. */
+  function finish(id: string): Game {
+    // It may be pressed while a move is still being read. That move is dropped.
+    const session = find(id)
+    if (session.game.ending) throw new GameError('This game is over.', 409)
+    const played = (game: Game): Game => (game.ending ? game : played(autoTurn(game)))
+    const game = played({ ...session.game, previews: [], refused: [], three: 'used' })
+    sessions.set(id, { ...session, game, busy: false, pending: [] })
+    return game
+  }
+
+  /** The film of a turn for the report. A turn the game played itself has only a stored one. */
+  async function still(id: string, turn: number): Promise<string> {
+    const { game, shots } = find(id)
+    const record = game.history[turn - 1]
+    if (!record) throw new GameError('No such turn.', 404)
+    return (await shots[turn - 1])?.path ?? `public/clips/${clipOf(game.history, record)}.mp4`
+  }
+
+  return { start, preview, three, commit, discard, finish, still, clip, futureClip }
 }
 export type Games = ReturnType<typeof createGames>

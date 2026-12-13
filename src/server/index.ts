@@ -30,9 +30,9 @@ const ask = askFor(config)
 const clipsDir = join(config.DATA_DIR, 'clips')
 /** Levels from photos need both Claude and FastPAN2: they have no stored clips. */
 const levels = ask && simulator
-  ? createLevels({ ask, camera: simulator, authorModel: config.DEBRIEF_MODEL, fastModel: config.FAST_MODEL, clipsDir, seconds: config.CLIP_SECONDS, timeoutMs: config.CLIP_TIMEOUT_SECONDS * 1000 })
+  ? createLevels({ ask, camera: simulator, authorModel: config.AUTHOR_MODEL, fastModel: config.FAST_MODEL, clipsDir, seconds: config.CLIP_SECONDS, timeoutMs: config.CLIP_TIMEOUT_SECONDS * 1000 })
   : null
-const games = createGames({ ask, film, opening, fastModel: config.FAST_MODEL, debriefModel: config.DEBRIEF_MODEL, clipsDir })
+const games = createGames({ ask, film, opening, fastModel: config.FAST_MODEL, clipsDir })
 
 serve({ fetch: createApp(games, levels).fetch, hostname: config.HOST, port: config.PORT }, ({ port }) => {
   console.info(`90 SECONDS: http://localhost:${port}`)

@@ -1,6 +1,14 @@
-import type { Action, Debrief, Ending, Outcome, TurnRecord } from './types.ts'
+import type { Action, Ending, Outcome, TurnRecord } from './types.ts'
 
-type Score = Pick<Debrief, 'score' | 'score_parts'>
+export interface ScorePart {
+  readonly label: string
+  readonly points: number
+  readonly max: number
+}
+export interface Score {
+  readonly score: number
+  readonly score_parts: readonly ScorePart[]
+}
 
 const SURVIVED = 40
 const CALLED = 15

@@ -29,9 +29,9 @@ describe('while the player waits', () => {
 })
 
 describe('films that show what the card says', () => {
-  it('plays the films made in advance for the first three futures only', async () => {
+  it('plays a film made in advance only in the moment it was made for', async () => {
     const film = vi.fn<Film>(async ({ room, path }) => ({ source: 'live', path, view: { room, frames: {} } }))
-    const games = createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: '', debriefModel: '', clipsDir: 'data/test' })
+    const games = createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: '', clipsDir: 'data/test' })
     const first = games.start()
     games.three(first.id)
     await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(3))
@@ -43,7 +43,7 @@ describe('films that show what the card says', () => {
     games.commit(second.id)
     games.three(second.id)
     await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(4))
-    expect(film.mock.calls.every(([shot]) => shot.prepared === undefined)).toBe(true)
+    expect(film.mock.calls.map(([shot]) => shot.prepared)).toEqual(['fire-call', undefined, undefined, undefined])
   })
   it('needs no camera for them and goes on from their last frame', async () => {
     const simulate = vi.fn()

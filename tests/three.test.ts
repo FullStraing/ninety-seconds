@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { describe, expect, it, vi } from 'vitest'
 import { candidatesFrom, STRATEGIES } from '../src/engine/strategies.ts'
-import { debriefOffline } from '../src/engine/debrief.ts'
 import { playTurn, START } from '../src/engine/state.ts'
 import type { World } from '../src/engine/types.ts'
 import { playMove, problemsOf, solve, startOf, threeFrom, wishesOf } from '../src/level/engine.ts'
@@ -15,7 +14,7 @@ import type { Film } from '../src/video/fastpan.ts'
 
 function setup(fails = false) {
   const film = vi.fn<Film>(async ({ clip, room, path }) => ({ source: fails ? 'fallback' : 'live', path: fails ? `public/clips/${clip}.mp4` : path, view: { room, frames: {} } }))
-  const app = createApp(createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }))
+  const app = createApp(createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', clipsDir: 'data/test' }))
   const post = async (path: string, body: unknown = {}) => {
     const response = await app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     return { status: response.status, data: ((await response.json()) as { data: Game }).data }
@@ -67,23 +66,12 @@ describe('THREE FUTURES in the fire', () => {
     expect(film).toHaveBeenCalledTimes(3)
     expect((await post(`/api/games/${id}/three`)).status).toBe(409)
     for (const text of ['call 911', 'signal at the window with a lamp']) await post(`/api/games/${id}/futures`, { text }).then(() => post(`/api/games/${id}/commit`))
-    const review = ((await (await app.request(`/api/games/${id}/debrief`)).json()) as { data: { three: unknown } }).data
-    expect(review.three).toMatchObject({ seen: 3, lived: expect.stringContaining('Seal the gap'), note: expect.stringContaining('safest') })
   })
   it('never hangs when filming fails: the stored clips take over', async () => {
     const { app, post, start } = setup(true)
     const { id } = await start()
     await post(`/api/games/${id}/three`)
     for (const number of [1, 2, 3]) expect(await (await app.request(`/api/games/${id}/futures/${number}`)).json()).toMatchObject({ data: { source: 'fallback' } })
-  })
-  it('names the cost of a risky choice, and a choice that hurt', () => {
-    const [fast] = candidatesFrom(START)
-    const { world: after, outcome, line, clip } = fast!.result
-    const record = { turn: 1, input: 'Smash', action: fast!.action, outcome, line, complication: null, clip, after }
-    const future = { number: 1, at: 90, input: 'Smash', action: fast!.action, outcome, line, dangerous: false, choice: 'taken', strategy: 'fast', turn: 1 } as const
-    expect(debriefOffline([record], 'rescued', [future]).three?.note).toMatch(/risky one and survived\. It cost you \d+%/)
-    expect(debriefOffline([record], 'failed_smoke', [future]).three?.note).toBe('You saw all three futures and chose this one.')
-    expect(debriefOffline([record], 'rescued', []).three).toBeNull()
   })
 })
 
@@ -103,7 +91,7 @@ describe.each([['yessf', yessf, 4], ['kitchen', kitchen, 2]] as const)('the leve
     const clip = new Uint8Array(await readFile('public/clips/wait.mp4'))
     const simulate = vi.fn(async (_: { image?: { bytes: Uint8Array } }) => clip)
     const levels = createLevels({ ask: async () => { throw new Error('not needed') }, camera: { simulate } as never, authorModel: 'm', fastModel: 'm', clipsDir: 'data/test', seconds: 5, timeoutMs: 20_000, cueMs: 0 })
-    const app = createApp(createGames({ ask: null, film: vi.fn(), opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }), levels)
+    const app = createApp(createGames({ ask: null, film: vi.fn(), opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', clipsDir: 'data/test' }), levels)
     const post = async (path: string, body: unknown = {}) => app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const { data } = (await (await post(`/api/examples/${name}`)).json()) as { data: { id: string } }
     expect((await app.request(`/api/levels/${data.id}/photos/${story.places[0]!.id}`)).headers.get('Content-Type')).toBe('image/jpeg')

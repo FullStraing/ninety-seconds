@@ -5,6 +5,7 @@ import type { ClipView, GameView } from './api.ts'
 import { THINK_SECONDS } from '../engine/state.ts'
 import type { World } from '../engine/types.ts'
 import { FutureCards } from './FutureCards.tsx'
+import { hintsOf } from './hints.ts'
 import { Hud, LOW_GAUGE } from './Hud.tsx'
 import { marksOf } from './marks.ts'
 import { Decide, filled, NotFilmed, Propose } from './Propose.tsx'
@@ -42,7 +43,6 @@ export function Game({ first, onEnd }: Props) {
   const { world, ending, history, previews, refused } = game
   const busy = phase === 'waiting' || phase === 'deciding'
   const isThree = game.three === 'choosing'
-  const asked = filled(moves)
 
   useEffect(() => {
     if (phase !== 'propose') return
@@ -55,13 +55,12 @@ export function Game({ first, onEnd }: Props) {
     setPhase(back)
   }
 
-  async function see(event: FormEvent) {
-    event.preventDefault()
-    if (asked.length === 0 || phase !== 'propose' || ending) return
+  async function see(wanted: readonly string[]) {
+    if (wanted.length === 0 || phase !== 'propose' || ending) return
     setError(null)
     setPhase('waiting')
     try {
-      const next = await seeFuture(game.id, asked)
+      const next = await seeFuture(game.id, wanted)
       if (next.previews.length === 0) throw new Error('No future came back. Try again.')
       // All futures are filmed at the same time, and appear together with their clips, so the wait keeps the suspense.
       const shots = await Promise.all(next.previews.map(async ({ number }) => {
@@ -125,7 +124,7 @@ export function Game({ first, onEnd }: Props) {
   const twist = preview ? preview.complication : last?.complication
 
   return (
-    <main className={`game ${world.oxygen < LOW_GAUGE ? 'is-choking' : ''}`} style={{ '--loss': 1 - world.oxygen / 100 } as CSSProperties}>
+    <main className={`game is-night ${world.oxygen < LOW_GAUGE ? 'is-choking' : ''}`} style={{ '--loss': 1 - world.oxygen / 100 } as CSSProperties}>
       <Stage clip={shown} photo={null} label={line ?? 'Smoke gathers in the bedroom'} isFuture={preview !== undefined} isDim={phase === 'waiting' || isComparing} />
       <Hud
         time={world.time_left_sec} maxTime={MAX_TIME} gauge={{ label: 'OXYGEN', value: world.oxygen }} place={PLACES[world.location]} tags={tagsOf(world)}
@@ -158,7 +157,7 @@ export function Game({ first, onEnd }: Props) {
           )}
           {isComparing && !isThree && <button type="button" className="secondary" onClick={() => decide(null)} disabled={busy}>CHANGE MY MIND <small>-{THINK_SECONDS}s</small></button>}
           {isWatching && <NotFilmed refused={refused} />}
-          {!ending && !isWatching && <Propose moves={moves} onChange={setMoves} onSubmit={see} busy={busy} input={input} three={game.three} onThree={showThree} />}
+          {!ending && !isWatching && <Propose moves={moves} onChange={setMoves} onSubmit={(event: FormEvent) => { event.preventDefault(); void see(filled(moves)) }} hints={hintsOf(game)} onHint={(hint) => see([hint])} busy={busy} input={input} three={game.three} onThree={showThree} />}
           {error && <p className="error" role="alert">{error}</p>}
         </section>
       )}

@@ -14,10 +14,13 @@ interface Props {
   readonly input: RefObject<HTMLInputElement | null>
   readonly three: ThreeFutures
   readonly onThree: () => void
+  /** Moves to press instead of typing. */
+  readonly hints: readonly string[]
+  readonly onHint: (hint: string) => void
 }
 
 /** One field, more fields to see futures side by side, and the one chance to be shown three. */
-export function Propose({ moves, onChange, onSubmit, busy, input, three, onThree }: Props) {
+export function Propose({ moves, onChange, onSubmit, busy, input, three, onThree, hints, onHint }: Props) {
   const count = filled(moves).length
   const set = (index: number, value: string) => onChange(moves.map((move, at) => (at === index ? value : move)))
   return (
@@ -36,6 +39,7 @@ export function Propose({ moves, onChange, onSubmit, busy, input, three, onThree
       </div>
       <button type="submit" className="primary" disabled={busy || count === 0}>SEE THE FUTURE</button>
       {three === 'ready' && <button type="button" className="three-button" onClick={onThree} disabled={busy}><span aria-hidden="true"><i /><i /><i /></span>SHOW ME THREE FUTURES</button>}
+      {three !== 'ready' && hints.length > 0 && <div className="hints">{hints.map((hint) => <button type="button" key={hint} onClick={() => onHint(hint)} disabled={busy}>{hint}</button>)}</div>}
     </form>
   )
 }

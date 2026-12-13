@@ -17,7 +17,7 @@ const EnvSchema = z.object({
   ANTHROPIC_API_KEY: ApiKey,
   /** Reads the player's text and adds complications, so it has to be quick. */
   FAST_MODEL: z.string().default('claude-haiku-5-5'),
-  DEBRIEF_MODEL: z.string().default('claude-opus-5-5'),
+  AUTHOR_MODEL: z.string().default('claude-opus-5-5'),
 })
 
 export type Config = Omit<z.infer<typeof EnvSchema>, 'LLM'> & { readonly LLM: 'api' | 'subscription' | 'offline' }

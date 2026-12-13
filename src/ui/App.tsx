@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
-import { levelPhoto, startExample, startGame } from './api.ts'
+import { finishGame, finishLevel, levelPhoto, startExample, startGame } from './api.ts'
 import type { GameView, LevelSummary } from './api.ts'
 import { Briefing, FIRE_BRIEFING } from './Briefing.tsx'
 import { Create } from './Create.tsx'
-import { Debrief } from './Debrief.tsx'
 import { Game } from './Game.tsx'
 import { LevelGame } from './LevelGame.tsx'
+import { FireReport, LevelReport } from './report/reports.tsx'
+import { Skip } from './Skip.tsx'
 import { Start } from './Start.tsx'
 
 type Screen =
@@ -14,7 +15,8 @@ type Screen =
   /** isBriefed: the story has been told and the game goes on. */
   | { readonly name: 'level'; readonly level: LevelSummary; readonly isBriefed: boolean }
   | { readonly name: 'game'; readonly game: GameView; readonly isBriefed: boolean }
-  | { readonly name: 'debrief'; readonly game: GameView }
+  | { readonly name: 'report'; readonly game: GameView }
+  | { readonly name: 'level-report'; readonly level: LevelSummary }
 
 const messageOf = (cause: unknown, fallback: string): string => (cause instanceof Error ? cause.message : fallback)
 
@@ -45,13 +47,22 @@ export function App() {
 
   if (screen.name === 'create') return <Create onReady={play} onBack={home} />
   if (screen.name === 'start') return <Start onStart={begin(false)} onCreate={create} onExample={example} error={error} />
-  if (screen.name === 'debrief') return <Debrief game={screen.game} onAgain={begin(true)} onHome={home} />
+  if (screen.name === 'report') return <FireReport game={screen.game} onAgain={begin(true)} onHome={home} />
+  if (screen.name === 'level-report') return <LevelReport level={screen.level} onAgain={home} onHome={home} />
   const ready = () => setScreen({ ...screen, isBriefed: true })
   if (screen.name === 'level') {
     const { id, game } = screen.level
-    if (!screen.isBriefed && game) return <Briefing lines={game.intro} goal={game.goal} photo={levelPhoto(id, game.world.place)} onDone={ready} />
-    return <LevelGame key={id} first={screen.level} onNew={create} onHome={home} />
+    const end = (level: LevelSummary) => setScreen({ name: 'level-report', level })
+    return <>
+      {!screen.isBriefed && game
+        ? <Briefing lines={game.intro} goal={game.goal} photo={levelPhoto(id, game.world.place)} onDone={ready} />
+        : <LevelGame key={id} first={screen.level} onEnd={end} />}
+      <Skip onSkip={async () => end(await finishLevel(id))} />
+    </>
   }
-  if (!screen.isBriefed) return <Briefing {...FIRE_BRIEFING} onDone={ready} />
-  return <Game key={screen.game.id} first={screen.game} onEnd={(game) => setScreen({ name: 'debrief', game })} />
+  const end = (game: GameView) => setScreen({ name: 'report', game })
+  return <>
+    {screen.isBriefed ? <Game key={screen.game.id} first={screen.game} onEnd={end} /> : <Briefing {...FIRE_BRIEFING} onDone={ready} />}
+    <Skip onSkip={async () => end(await finishGame(screen.game.id))} />
+  </>
 }
