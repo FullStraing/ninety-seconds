@@ -99,15 +99,16 @@ describe.each([['yessf', yessf, 4], ['kitchen', kitchen, 2]] as const)('the leve
     expect(fast!.time).toBeGreaterThan(safe!.time)
     expect(safe!.gauge).toBeGreaterThan(fast!.gauge)
   })
-  it('starts from its photos and films three futures from the same frame', async () => {
+  it('starts from its photos and shows three futures of the same moment', async () => {
     const clip = new Uint8Array(await readFile('public/clips/wait.mp4'))
     const simulate = vi.fn(async (_: { image?: { bytes: Uint8Array } }) => clip)
-    const levels = createLevels({ ask: async () => { throw new Error('not needed') }, camera: { simulate } as never, authorModel: 'm', fastModel: 'm', clipsDir: 'data/test', seconds: 5, timeoutMs: 20_000 })
+    const levels = createLevels({ ask: async () => { throw new Error('not needed') }, camera: { simulate } as never, authorModel: 'm', fastModel: 'm', clipsDir: 'data/test', seconds: 5, timeoutMs: 20_000, cueMs: 0 })
     const app = createApp(createGames({ ask: null, film: vi.fn(), opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }), levels)
     const post = async (path: string, body: unknown = {}) => app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const { data } = (await (await post(`/api/examples/${name}`)).json()) as { data: { id: string } }
     expect((await app.request(`/api/levels/${data.id}/photos/${story.places[0]!.id}`)).headers.get('Content-Type')).toBe('image/jpeg')
     expect(await (await post(`/api/levels/${data.id}/three`)).json()).toMatchObject({ data: { game: { three: 'choosing', world: { turn: 0, time: 90 }, previews: [{ strategy: 'fast' }, { strategy: 'safe' }, { strategy: 'creative' }] } } })
+    expect((await app.request(`/api/levels/${data.id}/now?turn=0`)).headers.get('Content-Type')).toBe('image/jpeg')
     expect((await post(`/api/levels/${data.id}/discard`)).status).toBe(409)
     await levels.futureClip(data.id, 3)
     const { game } = ((await (await post(`/api/levels/${data.id}/commit`, { number: 2 })).json()) as { data: { game: { three: string; world: { turn: number }; futures: { choice: string }[] } } }).data

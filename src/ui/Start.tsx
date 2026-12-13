@@ -7,7 +7,7 @@ interface Props {
   readonly error: string | null
 }
 
-/** Their stories were written in advance, and the page says so. Every clip is filmed while you play. */
+/** Their stories and main films were made in advance. Anything else the player tries is filmed live. */
 const EXAMPLES = [{ name: 'kitchen', title: 'OFFICE KITCHEN' }, { name: 'yessf', title: 'THIS COWORKING' }] as const
 
 export function Start({ onStart, onCreate, onExample, error }: Props) {
@@ -25,7 +25,7 @@ export function Start({ onStart, onCreate, onExample, error }: Props) {
             {EXAMPLES.map(({ name, title }) => (
               <button type="button" key={name} onClick={() => onExample(name)}><img src={`/places/${name}/1.jpg`} alt="" /><b>{title}</b></button>
             ))}
-            <p>Stories written in advance. FastPAN2 films every future live.</p>
+            <p>Stories written in advance. Films by FastPAN2.</p>
           </div>
         </>}
         {IS_WEB_EDITION && <p className="edition">Web edition with clips FastPAN2 filmed in advance. In the live version it films every future as you play.</p>}

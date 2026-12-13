@@ -12,7 +12,7 @@ const STORIES: Readonly<Record<string, { readonly story: Story; readonly photos:
   kitchen: { story: kitchen, photos: 2 },
 }
 
-/** Levels whose story was written before the game. Their clips are not: FastPAN2 films them while you play. */
+/** Levels whose story was written before the game. Their main films are stored too, see tapes.ts. */
 export async function findExample(name: string): Promise<Example | null> {
   const found = Object.hasOwn(STORIES, name) ? STORIES[name] : undefined
   if (!found) return null

@@ -17,10 +17,10 @@ const moves: readonly Move[] = [
     shows: 'kneels beside the beige door and reaches up to the switch on the wall', shows_blocked: 'presses the switch again and again',
   },
   {
-    ...USUAL, id: 'pull_plug', place: 'kitchen', strategy: 'creative', headline: 'Pull the plug with a dry towel', delay: 5, cost: 8, unlocks: 'press_release', stops_danger: true,
-    does: 'pull the plug of the espresso machine out of the wall, hand wrapped in a dry towel',
+    ...USUAL, id: 'pull_plug', place: 'kitchen', strategy: 'creative', headline: 'Pull the plug of the machine', delay: 5, cost: 8, unlocks: 'press_release', stops_danger: true,
+    does: 'pull the plug of the espresso machine out of the wall socket',
     success: 'Sparks, then silence. The smoke stops, the fuse blows, and the electric door lock falls open with it.', blocked: 'It is unplugged already.',
-    way: 'walks to the wall socket on the left beside the espresso machine', attempt: 'wraps a towel around one hand and pulls the black plug out of the wall socket',
+    way: 'walks to the wall socket on the left beside the espresso machine', attempt: 'bends down and pulls the black plug out of the wall socket',
     shows: 'holds up the loose black plug as the smoke from the espresso machine gets thinner', shows_blocked: 'looks at the loose plug',
   },
   {

@@ -44,7 +44,7 @@ const moves: readonly Move[] = [
   {
     ...USUAL, id: 'crawl_cafe', place: 'lounge', strategy: 'safe', headline: 'Follow the clean air to the cafe', delay: 5, moves_to: 'cafe',
     does: 'stay low and go on to the cafe',
-    success: 'The air gets clearer. You reach the cafe. Behind the counter there is a steel back door.', blocked: 'You cannot see the way.',
+    success: 'The air gets clearer. You reach the cafe. There is a hidden back door in the wooden wall.', blocked: 'You cannot see the way.',
     arrives: 'comes in from the left edge of the frame, gets up from the floor and walks past the black cart to the orange counter',
     way: 'crawls along the red sofas to the left', attempt: 'crawls on along the red sofas', shows: 'gets up at the orange counter', shows_blocked: 'stops on the floor',
   },
@@ -91,14 +91,14 @@ const moves: readonly Move[] = [
   {
     ...USUAL, id: 'press_release', place: 'cafe', strategy: 'safe', headline: 'Find the door release behind the counter', delay: 5,
     does: 'look behind the counter and press the green door release',
-    success: 'You find the green release button under the counter. The steel back door clicks open.', blocked: 'You cannot find it.',
-    way: 'walks along the orange counter to its far end', attempt: 'reaches under the counter and presses a button', shows: 'looks at the steel door behind the counter as it opens a little', shows_blocked: 'searches under the counter',
+    success: 'You find the green release button under the counter. The hidden back door clicks open.', blocked: 'You cannot find it.',
+    way: 'walks along the orange counter to its far end', attempt: 'reaches under the counter and presses a button', shows: 'looks at the wooden wall at the back as a door in it opens a little', shows_blocked: 'searches under the counter',
   },
   {
     ...USUAL, id: 'force_door', place: 'cafe', strategy: 'fast', headline: 'Force the back door with your shoulder', delay: -5, cost: 22, unlocks: 'press_release',
-    does: 'throw your weight against the steel back door',
+    does: 'throw your weight against the hidden back door',
     success: 'The lock gives way at the third hit. Your shoulder hurts, and you have breathed in a lot of smoke.', blocked: 'It does not move.',
-    way: 'runs behind the orange counter to the steel door', attempt: 'throws a shoulder against the steel door', shows: 'holds one shoulder next to the steel door, which is open a little', shows_blocked: 'bounces off the steel door',
+    way: 'runs past the orange counter to the wooden wall at the back', attempt: 'throws a shoulder against the door in the wooden wall', shows: 'holds one shoulder next to the wooden door, which is open a little', shows_blocked: 'bounces off the wooden door',
   },
   {
     ...USUAL, id: 'prop_cart', place: 'cafe', strategy: 'creative', headline: 'Block the smoke with the cart', cost: 2,
@@ -108,9 +108,9 @@ const moves: readonly Move[] = [
   },
   {
     ...USUAL, id: 'leave_back', place: 'cafe', strategy: 'safe', headline: 'Leave by the back door', needs: ['press_release'],
-    does: 'go out through the steel back door behind the counter',
-    success: 'You push the steel door open.', blocked: 'The steel back door is locked. Something has to release it first.',
-    way: 'walks behind the orange counter to the steel door', attempt: 'pushes the steel door behind the counter', shows: 'opens the steel door to bright daylight', shows_blocked: 'pulls at the steel door, and it stays shut',
+    does: 'go out through the hidden back door in the wooden wall',
+    success: 'You push the hidden door open.', blocked: 'The hidden back door is locked. Something has to release it first.',
+    way: 'walks past the orange counter to the wooden wall at the back', attempt: 'pushes open the door in the wooden wall', shows: 'opens the door to bright daylight', shows_blocked: 'pulls at the wooden door, and it stays shut',
   },
 ]
 
@@ -126,9 +126,9 @@ export const yessf: Story = {
     { id: 'hall', photo: 1, name: 'Main hall', air: null, look: 'A bright hall with a wooden floor, two white tables in front, two dark tables behind them, light wooden chairs, a glass wall with glass doors at the far end, a white ceiling duct above it, a dark wall on the left and a grey bench on the right.' },
     { id: 'lounge', photo: 2, name: 'Lounge', air: 'dense dark grey smoke rolls in from the left and spreads under the whole ceiling', look: 'A lounge with a wooden floor, two long red and orange sofas in the middle, dark walls and small tables on the left, big street windows with round paper lamps on the right.' },
     { id: 'corner', photo: 3, name: 'Corner room', air: 'dark grey smoke creeps in under the ceiling from the left', look: 'A small room with a dark wall and a black woven tapestry, a steel counter with orange cabinets, a red fire extinguisher beside it, a wooden shelf, a red armchair, a small table and a big black screen on the right wall.' },
-    { id: 'cafe', photo: 4, name: 'Cafe', air: 'thin grey smoke drifts in under the dark ceiling', look: 'A cafe with black walls, a long orange counter with a white stone top, a drinks fridge on the left, a small black cart in front of it, and a steel back door behind the counter.' },
+    { id: 'cafe', photo: 4, name: 'Cafe', air: 'thin grey smoke drifts in under the dark ceiling', look: 'A cafe with black walls, a long orange counter with a white stone top, a drinks fridge on the left, a small black cart in front of it, and a wooden slatted wall with a door in it at the back.' },
   ],
   moves: [...moves], win: ['leave_back'],
   win_line: 'Cold air and daylight. You are out. The demo can wait.', lose_line: 'The smoke reaches the floor. You cannot go on. The fire crew carries you out.',
-  win_shows: 'walks out through the open steel door into bright daylight', lose_shows: 'sits down on the floor and leans against the nearest wall, tired, as smoke fills the room',
+  win_shows: 'walks out through the open door in the wooden wall into bright daylight', lose_shows: 'sits down on the floor and leans against the nearest wall, tired, as smoke fills the room',
 }

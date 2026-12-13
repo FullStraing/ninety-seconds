@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { noteOn } from '../engine/strategies.ts'
 import { DRAIN, MAX_TURNS, THINK_SECONDS, TURN_SECONDS } from '../level/types.ts'
-import { doLevelFuture, dropLevelFuture, getLevelClip, getLevelFutureClip, levelPhoto, loadPoster, seeLevelFuture, seeThreeLevel } from './api.ts'
+import { doLevelFuture, dropLevelFuture, getLevelClip, getLevelFutureClip, levelNow, levelPhoto, loadPoster, seeLevelFuture, seeThreeLevel } from './api.ts'
 import type { LevelClipView, LevelSummary } from './api.ts'
 import { Gauge, LOW_OXYGEN } from './Hud.tsx'
 import { useStopwatch } from './useStopwatch.ts'
@@ -143,6 +143,7 @@ export function LevelGame({ first, onNew, onHome }: Props) {
   const { game } = level
   if (!game) return null
   const { world, history, ending, previews, refused } = game
+  const credit = game.recorded ? 'FILMED BY FASTPAN2 FROM PHOTOS' : 'FILMED LIVE FROM YOUR PHOTOS'
   const last = history.at(-1)
   const preview: Seen | undefined = previews[0]
   const watching = !choosing && preview !== undefined && phase !== 'reading' && phase !== 'filming'
@@ -169,10 +170,10 @@ export function LevelGame({ first, onNew, onHome }: Props) {
       {choosing && <section className="stage is-comparing">
         <ThreeFutures
           cards={previews.map((seen) => ({
-            number: seen.number, strategy: seen.strategy ?? 'fast', action: seen.input, outcome: seen.line, clip: three.find(({ number }) => number === seen.number),
+            number: seen.number, strategy: seen.strategy ?? 'fast', action: seen.input, outcome: seen.line, seen: seen.seen, clip: three.find(({ number }) => number === seen.number),
             cost: `${world.time - seen.after.time}s · ${world.gauge - seen.after.gauge}% ${game.gauge.toUpperCase()}`,
           }))}
-          photo={levelPhoto(level.id, world.place)} waited={waited} busy={busy} onLive={(number) => decide(number)} source="Filmed live by FastPAN2 from this photo."
+          photo={levelNow(level.id, world.turn)} waited={waited} busy={busy} onLive={(number) => decide(number)} recorded={game.recorded} source={game.recorded ? "Filmed by FastPAN2 from one photo of this place." : "Filmed live by FastPAN2 from this photo."}
         />
         {error && <p className="error" role="alert">{error}</p>}
       </section>}
@@ -183,13 +184,13 @@ export function LevelGame({ first, onNew, onHome }: Props) {
           {watching && <p className="future-label" role="status">FUTURE PREVIEW — THIS HAS NOT HAPPENED YET</p>}
           {filming && (
             <div className="waiting" role="status">
-              <b>{phase === 'opening' ? 'FASTPAN2 IS BRINGING YOUR PHOTO TO LIFE' : phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : 'FASTPAN2 IS FILMING THE FUTURE'}</b>
+              <b>{phase === 'opening' ? 'FASTPAN2 IS BRINGING YOUR PHOTO TO LIFE' : phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : game.recorded ? 'LOOKING INTO THE FUTURE' : 'FASTPAN2 IS FILMING THE FUTURE'}</b>
               <span>{waited}s</span>
               {phase !== 'opening' && asked.map((text, index) => <q key={index}>{text}</q>)}
             </div>
           )}
           <figcaption>
-            <span>{watching ? (future?.url ? `FUTURE ${preview.number} · FILMED LIVE FROM YOUR PHOTOS` : 'FASTPAN2 COULD NOT FILM THIS FUTURE') : 'FILMED LIVE FROM YOUR PHOTOS'}</span>
+            <span>{watching ? (future?.url ? `FUTURE ${preview.number} · ${credit}` : 'FASTPAN2 COULD NOT FILM THIS FUTURE') : credit}</span>
             <span>DECISION {Math.min(world.turn + (ending ? 0 : 1), MAX_TURNS)} OF {MAX_TURNS}</span>
           </figcaption>
         </figure>}
@@ -199,7 +200,7 @@ export function LevelGame({ first, onNew, onHome }: Props) {
               const clip = futures[index]
               return {
                 number: seen.number, url: clip?.url ?? null, poster: clip?.poster ?? null, tone: seen.worked ? 'is-success' : 'is-blocked', cost: costLine(seen),
-                caption: clip?.url ? `FUTURE ${seen.number} · FILMED LIVE FROM YOUR PHOTOS` : 'FASTPAN2 COULD NOT FILM THIS FUTURE', line: `If you do it: ${seen.line}`,
+                caption: clip?.url ? `FUTURE ${seen.number} · ${credit}` : 'FASTPAN2 COULD NOT FILM THIS FUTURE', line: `If you do it: ${seen.line}`,
               }
             })}
             time={<><b>{world.time}s LEFT.</b> DECISION {Math.min(world.turn + 1, MAX_TURNS)} OF {MAX_TURNS}. Changing your mind about all of them costs {THINK_SECONDS}s.</>}

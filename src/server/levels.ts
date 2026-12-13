@@ -45,6 +45,7 @@ export function addLevelRoutes(app: Hono, levels: Levels | null): void {
     return example ? c.json({ success: true, data: on().start(example.story, example.photos) }, 201) : c.json({ success: false, error: 'No such level.' }, 404)
   })
   app.get('/api/levels/:id/photos/:place', (c) => c.body(new Uint8Array(on().photo(c.req.param('id'), c.req.param('place'))), 200, { 'Content-Type': 'image/jpeg' }))
+  app.get('/api/levels/:id/now', async (c) => c.body(new Uint8Array(await on().now(c.req.param('id'))), 200, { 'Content-Type': 'image/jpeg' }))
   app.post('/api/levels/:id/three', (c) => c.json({ success: true, data: on().foresee(c.req.param('id')) }))
   app.get('/api/levels/:id', (c) => c.json({ success: true, data: on().summary(c.req.param('id')) }))
   /** SEE THE FUTURE, then DO IT or CHANGE MY MIND. */

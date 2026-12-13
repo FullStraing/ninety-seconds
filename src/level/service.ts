@@ -5,12 +5,18 @@ import type { Simulator } from '../video/types.ts'
 import { PhotoError, readMove, writeStory } from './author.ts'
 import type { Strategy, ThreeFutures } from '../engine/strategies.ts'
 import { freeAnswer, playMove, solve, startOf, threeFrom } from './engine.ts'
+import { stillFrom } from '../video/ffmpeg.ts'
 import { createLevelFilm } from './film.ts'
 import type { LevelClip, LevelFilm, LevelView } from './film.ts'
+import { matchMove } from './match.ts'
+import { sceneFor, tapeOf } from './tapes.ts'
+import type { Scene, Tape } from './tapes.ts'
 import { MAX_TURNS, THINK_SECONDS } from './types.ts'
 import type { LevelEnding, LevelWorld, Story } from './types.ts'
 
 const MAX_LEVELS = 20
+/** A stored film appears after a short look at the photo, so the player sees where it starts. */
+const CUE_MS = 2500
 
 export interface LevelDeps {
   readonly ask: Ask
@@ -20,6 +26,8 @@ export interface LevelDeps {
   readonly clipsDir: string
   readonly seconds: number
   readonly timeoutMs: number
+  /** How long a stored film waits before it appears. */
+  readonly cueMs?: number
 }
 export class LevelError extends Error {
   readonly status: 404 | 409 | 422
@@ -61,9 +69,13 @@ export interface LevelPreview {
   readonly ending: LevelEnding | null
   /** Set when the game proposed this future itself. */
   readonly strategy: Strategy | null
+  /** What can be seen in the film, when it was watched in advance. */
+  readonly seen: string | null
 }
 interface Play {
   readonly story: Story
+  /** Films made in advance for this level, if there are any. */
+  readonly tape: Tape | null
   /** The player's photos by place, as they were before anything was filmed. */
   readonly photos: Readonly<Record<string, Uint8Array>>
   /** THREE FUTURES can be used once in a game. */
@@ -108,6 +120,8 @@ export interface LevelSummary {
     readonly refused: readonly Refused[]
     readonly futures: readonly LevelFuture[]
     readonly three: ThreeFutures
+    /** True when its main films were made in advance. */
+    readonly recorded: boolean
   } | null
 }
 
@@ -122,12 +136,21 @@ export function createLevels(deps: LevelDeps) {
     return level
   }
 
-  function open(id: string, story: Story, photos: readonly Uint8Array[]): Play {
+  /** Plays a stored film as if it were a shot, and goes on from its last frame. */
+  async function playScene(tape: Tape, scene: Scene, view: LevelView, place: string): Promise<LevelClip> {
+    const path = `${tape.dir}/${scene.file}.mp4`
+    const [last] = await Promise.all([stillFrom(path, 'last'), new Promise((done) => setTimeout(done, deps.cueMs ?? CUE_MS))])
+    return { path, view: { place, frames: { ...view.frames, [place]: new Uint8Array(last) }, visited: [...new Set([...view.visited, place])] } }
+  }
+
+  function open(id: string, story: Story, photos: readonly Uint8Array[], tape: Tape | null = null): Play {
     const world = startOf(story)
     const frames = Object.fromEntries(story.places.flatMap(({ id: place, photo }) => { const bytes = photos[photo - 1]; return bytes ? [[place, bytes]] : [] }))
     const view: LevelView = { place: world.place, frames, visited: [] }
-    const intro = film.opening(story, view, clipPath(id, 0))
-    return { story, photos: frames, three: 'ready', world, history: [], ending: null, clips: [intro], futureClips: [], futures: [], previews: [], refused: [], pending: [] }
+    const live = () => film.opening(story, view, clipPath(id, 0))
+    const scene = sceneFor(tape, null, [])
+    const intro = tape && scene ? playScene(tape, scene, view, world.place).catch(live) : live()
+    return { story, tape, photos: frames, three: 'ready', world, history: [], ending: null, clips: [intro], futureClips: [], futures: [], previews: [], refused: [], pending: [] }
   }
 
   async function write(id: string, photos: readonly Uint8Array[], idea: string): Promise<void> {
@@ -148,10 +171,10 @@ export function createLevels(deps: LevelDeps) {
     return crypto.randomUUID()
   }
 
-  /** Starts a level whose story was written before. Every clip is still filmed now. */
+  /** Starts a level whose story was written before. Its main films are stored, anything else is filmed now. */
   function start(story: Story, photos: readonly Uint8Array[]): LevelSummary {
     const id = reserve()
-    levels.set(id, { state: 'ready', error: null, busy: false, play: open(id, story, photos) })
+    levels.set(id, { state: 'ready', error: null, busy: false, play: open(id, story, photos, tapeOf(story)) })
     return summary(id)
   }
 
@@ -166,11 +189,11 @@ export function createLevels(deps: LevelDeps) {
   function summary(id: string): LevelSummary {
     const { state, error, play } = find(id)
     if (!play) return { id, state, error, game: null }
-    const { story, world, history, ending, previews, refused, futures, three } = play
+    const { story, world, history, ending, previews, refused, futures, three, tape } = play
     return {
       id, state, error,
       game: {
-        title: story.title, premise: story.premise, goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, previews, refused, futures, three,
+        title: story.title, premise: story.premise, goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, previews, refused, futures, three, recorded: tape !== null,
         places: Object.fromEntries(story.places.map((place) => [place.id, place.name])),
         solution: ending ? (solve(story)?.map(({ does }) => does) ?? null) : null,
       },
@@ -179,8 +202,9 @@ export function createLevels(deps: LevelDeps) {
 
   /** Reads one move and decides what would happen. Nothing is filmed and the game does not change. */
   async function judge(play: Play, input: string) {
-    const { story, world, history } = play
-    const reading = await readMove(input, story, world, history.map(({ line }) => line), deps.ask, deps.fastModel)
+    const { story, world, history, tape } = play
+    const known = tape && matchMove(input, story, world)
+    const reading = known ? { move: known.id, refuse: false, attempt: known.attempt, other_line: '' } : await readMove(input, story, world, history.map(({ line }) => line), deps.ask, deps.fastModel)
     if (reading.refuse) throw new LevelError('A real person here could not or should not do that. Choose something else.', 422)
     const move = story.moves.find(({ id: key }) => key === reading.move) ?? null
     const free = move && freeAnswer(story, world, move)
@@ -191,14 +215,16 @@ export function createLevels(deps: LevelDeps) {
 
   /** Films one decided move from the frame the player is looking at, so every future branches from the same present. */
   function shoot(id: string, play: Play, { input, reading, move, result, strategy }: Judged, number: number) {
-    const { story, world, history, clips } = play
+    const { story, world, history, clips, tape } = play
     const own = !move ? 'looks around, and nothing changes' : result.worked ? move.shows : move.shows_blocked
     const shown = result.ending === 'won' ? `${own}, then ${story.win_shows}` : result.ending === 'lost' ? story.lose_shows : own
     const before = clips.at(-1)
     if (!before) throw new Error('The level has no opening clip')
-    const clip = before.then(({ view }) => film.turn({ story, view, place: result.world.place, way: move?.way ?? null, attempt: reading.attempt || move?.attempt || 'looks around', arrives: move?.arrives ?? null, result: shown, isLast: result.ending !== null, before: world.done, after: result.world.done, path: clipPath(id, `future-${number}`) }))
+    const scene = move && result.worked ? sceneFor(tape, move.id, world.done) : null
+    const live = ({ view }: LevelClip) => film.turn({ story, view, place: result.world.place, way: move?.way ?? null, attempt: reading.attempt || move?.attempt || 'looks around', arrives: move?.arrives ?? null, result: shown, isLast: result.ending !== null, before: world.done, after: result.world.done, path: clipPath(id, `future-${number}`) })
+    const clip = before.then((last) => tape && scene ? playScene(tape, scene, last.view, result.world.place).catch(() => live(last)) : live(last))
     const record: LevelRecord = { turn: result.world.turn, input, line: result.line, worked: result.worked, after: result.world }
-    const preview: LevelPreview = { number, input, line: result.line, worked: result.worked, dangerous: !result.worked || result.ending === 'lost', after: result.world, ending: result.ending, strategy: strategy ?? null }
+    const preview: LevelPreview = { number, input, line: result.line, worked: result.worked, dangerous: !result.worked || result.ending === 'lost', after: result.world, ending: result.ending, strategy: strategy ?? null, seen: scene?.seen ?? null }
     const pending: Play = { ...play, three: play.three === 'choosing' ? 'used' : play.three, world: result.world, history: [...history, record], ending: result.ending, clips: [...clips, clip], previews: [], refused: [], pending: [] }
     return { preview, pending, clip }
   }
@@ -314,6 +340,15 @@ export function createLevels(deps: LevelDeps) {
     return found
   }
 
-  return { create, start, summary, photo, foresee, preview, commit, discard, clip, futureClip }
+  /** The last frame of the present, which every future starts from. */
+  async function now(id: string): Promise<Uint8Array> {
+    const play = find(id).play
+    const view = (await play?.clips.at(-1))?.view
+    const frame = view?.frames[view.place]
+    if (!frame) throw new LevelError('No such picture.', 404)
+    return frame
+  }
+
+  return { create, start, summary, photo, now, foresee, preview, commit, discard, clip, futureClip }
 }
 export type Levels = ReturnType<typeof createLevels>

@@ -91,6 +91,8 @@ export const createLevel = (photos: readonly string[], idea: string): Promise<Le
 /** A level whose story was written before. Its clips are filmed now. */
 export const startExample = (name: string): Promise<LevelSummary> => call(`/api/examples/${name}`, {})
 export const levelPhoto = (id: string, place: string): string => `/api/levels/${id}/photos/${place}`
+/** The frame the three futures start from. The turn keeps the browser from showing an older one. */
+export const levelNow = (id: string, turn: number): string => `/api/levels/${id}/now?turn=${turn}`
 export const seeThreeLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/three`, {})
 export const getLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}`)
 export const seeLevelFuture = (id: string, texts: readonly string[]): Promise<LevelSummary> => call(`/api/levels/${id}/futures`, { texts })
