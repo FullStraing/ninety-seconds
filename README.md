@@ -4,6 +4,8 @@ You wake up to smoke. You have five decisions, and you type them in your own wor
 
 Built for the IFM PAN 2 hackathon, December 13, 2026.
 
+**Picking up this project? Start with [docs/CONTEXT.md](docs/CONTEXT.md)** (in Russian): the hackathon, how the idea changed, what is tested and what is not.
+
 ## Run
 
 Needs Node 24+, pnpm and ffmpeg.
@@ -18,7 +20,7 @@ Open http://localhost:4200. Without keys the game still plays from start to fini
 
 ## How a turn works
 
-1. **Parser** (Claude Haiku 5.5) turns free text into one of 13 actions. If Claude cannot be reached, keyword rules take over.
+1. **Parser** (Claude Haiku 5.5) turns free text into one of 16 actions. If Claude cannot be reached, keyword rules take over.
 2. **Engine** (plain code, `src/engine/state.ts`) is the only source of truth. It tracks fire, smoke, oxygen, time and location, and picks the outcome.
 3. **Game master** (Claude) sometimes adds a complication. It can cost at most 10 oxygen and cannot change the rules.
 4. **Prompt builder** (code) writes FastPAN2's structured caption: the player's move, the outcome, and the fixed facts of the world, every time.
@@ -30,6 +32,12 @@ After the ending, Claude Opus 5.5 reviews the player's decisions.
 ## Why the engine decides, not the model
 
 We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans that did not name an accident, none showed one. In 2 clips that named it, both did. That is a small test, but it settled the design: FastPAN2 is the camera, and code is the judge.
+
+## Levels from photos (unfinished)
+
+On the start screen, "Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 films every turn starting from the photos. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
+
+The code is in `src/level`. What works and what is untested is in [docs/CONTEXT.md](docs/CONTEXT.md).
 
 ## Web edition
 
@@ -48,6 +56,12 @@ What works is fixed. Chance decides only the complications (half of turns 2 to 4
 ## Clips
 
 `pnpm library stills` makes one still per room. `pnpm library clips` makes the stored clips. Files that already exist are kept. Each clip uses Reactor credits.
+
+## Other folders
+
+- `docs/source`: the original idea and the game spec.
+- `docs/evidence`: frames from our FastPAN2 tests.
+- `archive/dont-launch-blind`: the first project, closed this morning.
 
 ## Develop
 
