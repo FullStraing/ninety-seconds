@@ -118,6 +118,7 @@ const moves: readonly Move[] = [
 export const yessf: Story = {
   title: 'Demo Day', goal: 'Get out of the building', gauge: 'OXYGEN',
   premise: 'Ten minutes before the demo, black smoke pours from the ceiling duct in the main hall. Everyone runs for the same glass doors.',
+  intro: ['Ten minutes to the demo.', 'Smoke pours from the ceiling.', 'Everyone runs for one door.'],
   danger_at: 'hall',
   danger_starts: 'The white ceiling duct above the glass doors starts to smoke: dense dark grey smoke pours out of it',
   danger_grows: 'The dense dark smoke billows down from the duct and spreads under the whole ceiling',

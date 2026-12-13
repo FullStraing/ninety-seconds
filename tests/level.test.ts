@@ -16,7 +16,7 @@ import type { SimulationRequest } from '../src/video/types.ts'
 const move = (id: string, place: string, needs: string[] = [], moves_to: string | null = null, cost = 0): Move =>
   ({ id, strategy: id === 'pull_door' ? 'fast' : id === 'shout' ? 'creative' : 'safe', headline: `Do ${id}`, delay: 0, unlocks: null, arrives: null, does: `do ${id}`, place, needs, moves_to, cost, stops_danger: id === 'flip_breaker', success: `${id} works.`, blocked: `${id} is blocked.`, way: 'walks to the wall', attempt: `tries ${id}`, shows: `finishes ${id}`, shows_blocked: `fails ${id}` })
 const story: Story = {
-  title: 'Dark Desk', premise: 'The power fails.', goal: 'Get out.', gauge: 'BATTERY',
+  title: 'Dark Desk', premise: 'The power fails.', intro: ['The power fails.'], goal: 'Get out.', gauge: 'BATTERY',
   danger_at: 'hall', danger_starts: 'The lamp bursts in sparks', danger_grows: 'The sparks spread', danger_goes_on: 'sparks keep falling from the lamp',
   places: [
     { id: 'hall', photo: 1, name: 'Hall', air: null, look: 'A hall.' },

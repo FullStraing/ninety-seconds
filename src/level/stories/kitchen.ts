@@ -78,6 +78,7 @@ const moves: readonly Move[] = [
 export const kitchen: Story = {
   title: 'Coffee Break', goal: 'Get out of the office', gauge: 'OXYGEN',
   premise: 'You are alone in the office kitchen. The espresso machine short-circuits, black smoke pours out, and the electric door lock jams.',
+  intro: ['Alone in the office.', 'The coffee machine blows.', 'The door lock jams.'],
   danger_at: 'kitchen',
   danger_starts: 'The espresso machine on the left end of the counter starts to smoke: dense dark grey smoke pours out of it',
   danger_grows: 'The dense dark smoke billows up past the window and spreads under the white ceiling',

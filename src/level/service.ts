@@ -12,7 +12,7 @@ import type { LevelClip, LevelFilm, LevelView } from './film.ts'
 import { matchMove } from './match.ts'
 import { sceneFor, tapeOf } from './tapes.ts'
 import type { Scene, Tape } from './tapes.ts'
-import { MAX_TURNS, THINK_SECONDS } from './types.ts'
+import { introOf, MAX_TURNS, THINK_SECONDS } from './types.ts'
 import type { LevelEnding, LevelWorld, Story } from './types.ts'
 
 const MAX_LEVELS = 20
@@ -107,6 +107,8 @@ export interface LevelSummary {
   readonly game: {
     readonly title: string
     readonly premise: string
+    /** Short lines that light up before the game. */
+    readonly intro: readonly string[]
     readonly goal: string
     readonly gauge: string
     readonly places: Readonly<Record<string, string>>
@@ -192,7 +194,7 @@ export function createLevels(deps: LevelDeps) {
     return {
       id, state, error,
       game: {
-        title: story.title, premise: story.premise, goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, previews, refused, futures, three, recorded: tape !== null,
+        title: story.title, premise: story.premise, intro: introOf(story), goal: story.goal, gauge: story.gauge, max_turns: MAX_TURNS, world, history, ending, previews, refused, futures, three, recorded: tape !== null,
         places: Object.fromEntries(story.places.map((place) => [place.id, place.name])),
         solution: ending ? (solve(story)?.map(({ does }) => does) ?? null) : null,
       },

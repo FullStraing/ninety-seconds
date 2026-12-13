@@ -42,6 +42,7 @@ const MoveSchema = z.object({
 export const StorySchema = z.object({
   title: z.string().describe('Two or three words'),
   premise: z.string().describe('What has just happened, told to "you". Under 30 words'),
+  intro: z.array(z.string()).describe('Exactly 3 lines that light up one by one on a black screen before the game, like film titles. 2 to 6 words each: where you are, what goes wrong, why you cannot just leave. Example: "Ten minutes to the demo.", "Smoke pours from the ceiling.", "Everyone runs for one door."'),
   goal: z.string().describe('What the player wants, under 10 words, such as "Get out of the office". Never how'),
   danger_at: Id.describe('Place where the danger is'),
   danger_starts: z.string().describe('The danger as a visible event starting by itself, a whole sentence with the exact object, under 20 words, such as "The black coffee machine starts to smoke: dense dark grey smoke pours out of it"'),
@@ -64,6 +65,13 @@ export const AuthorSchema = z.object({
 })
 export type Story = z.infer<typeof StorySchema>
 export type Move = Story['moves'][number]
+
+const INTRO_LINES = 3
+/** The lines before the game. A story without them opens with the sentences of its premise. */
+export function introOf({ intro, premise }: Pick<Story, 'intro' | 'premise'>): readonly string[] {
+  const lines = intro.map((line) => line.trim()).filter(Boolean)
+  return (lines.length > 0 ? lines : premise.split(/(?<=[.!?])\s+/).filter(Boolean)).slice(0, INTRO_LINES)
+}
 
 export interface LevelWorld {
   readonly turn: number
