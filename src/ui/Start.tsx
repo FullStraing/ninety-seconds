@@ -1,0 +1,21 @@
+interface Props {
+  readonly onStart: () => void
+  readonly error: string | null
+}
+
+export function Start({ onStart, error }: Props) {
+  return (
+    <main className="start">
+      <div className="start-copy">
+        <h1>90<br />SECONDS</h1>
+        <p className="lead">You wake up to smoke.<br />You have 5 decisions.</p>
+        <button type="button" className="primary" onClick={onStart} autoFocus>START</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+      <figure className="plate">
+        <video src="/clips/intro.mp4" poster="/frames/bedroom.jpg" autoPlay muted loop playsInline aria-label="A person stands in a bedroom as smoke gathers under the ceiling" />
+        <figcaption><span>BEDROOM</span><span>03:12:40</span></figcaption>
+      </figure>
+    </main>
+  )
+}
