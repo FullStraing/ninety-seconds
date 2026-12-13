@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "vite build --logLevel warn && node --env-file-if-exists=.env src/server/index.ts",
+    "build:web": "vite build --mode web --outDir dist-web --logLevel warn",
     "library": "node --env-file-if-exists=.env scripts/library.ts",
     "test": "vitest run",
     "coverage": "vitest run --coverage",

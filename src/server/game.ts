@@ -1,5 +1,3 @@
-import { randomInt, randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { addComplication } from '../engine/complications.ts'
 import { writeDebrief } from '../engine/debrief.ts'
 import { parseAction } from '../engine/parser.ts'
@@ -10,6 +8,7 @@ import type { Film, ShotResult, View } from '../video/fastpan.ts'
 import { ATTEMPTS, roomFor } from '../video/scenes.ts'
 
 const MAX_GAMES = 50
+const MAX_SEED = 999_999
 const REFUSALS: Record<Exclude<ParsedAction['refusal'], 'none'>, string> = {
   jump: 'You are on the fifth floor. A jump is not a way out. Choose something else.',
   violence: 'This game is about getting everyone out alive. Choose something else.',
@@ -49,7 +48,8 @@ interface Session {
   readonly view: Promise<View>
 }
 
-/** Keeps the games in memory and runs a turn: read the text, decide, then film. */
+/** Runs on the server, and in the browser for the web edition, so it uses no Node modules.
+ * Keeps the games in memory and runs a turn: read the text, decide, then film. */
 export function createGames(deps: GameDeps) {
   const sessions = new Map<string, Session>()
 
@@ -58,12 +58,12 @@ export function createGames(deps: GameDeps) {
     if (!session) throw new GameError('This game is gone. Start a new one.', 404)
     return session
   }
-  const clipPath = (id: string, turn: number): string => join(deps.clipsDir, `${id}-${turn}.mp4`)
+  const clipPath = (id: string, turn: number): string => `${deps.clipsDir}/${id}-${turn}.mp4`
 
   function start(): Game {
     const oldest = sessions.size >= MAX_GAMES ? sessions.keys().next().value : undefined
     if (oldest) sessions.delete(oldest)
-    const game: Game = { id: randomUUID(), world: START, history: [], ending: null }
+    const game: Game = { id: crypto.randomUUID(), world: START, history: [], ending: null }
     sessions.set(game.id, { game, busy: false, shots: [], debrief: null, view: deps.opening() })
     return game
   }
@@ -82,7 +82,7 @@ export function createGames(deps: GameDeps) {
     const game: Game = { id, world: result.world, history: [...history, record], ending: result.ending }
     const shot = view.then((last) => deps.film({
       clip: result.clip, room: roomFor(result.clip, result.world), attempt: parsed.visual || ATTEMPTS[parsed.action],
-      complication: record.complication, seed: randomInt(1, 1_000_000), path: clipPath(id, record.turn),
+      complication: record.complication, seed: 1 + Math.floor(Math.random() * MAX_SEED), path: clipPath(id, record.turn),
       smokeLevel: world.smoke_level, windowOpen: result.world.flags.window_open, view: last,
     }))
     return { game, shot }

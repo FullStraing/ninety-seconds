@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { joinClips, stillFrom } from './ffmpeg.ts'
 import { buildExitPrompt, buildPrompt } from './promptBuilder.ts'
 import type { ShotRequest } from './promptBuilder.ts'
-import { stillFor } from './scenes.ts'
+import { stillFor, storedClip } from './scenes.ts'
 import type { Room } from './scenes.ts'
 import type { Simulator } from './types.ts'
 
@@ -73,7 +73,7 @@ export function createFilm({ simulator, framesDir, clipsDir, seconds, timeoutMs 
 
   /** Asks FastPAN2 for the turn's clip. Any trouble ends in the stored clip, so the game never hangs. */
   return async (shot) => {
-    const stored = `${clipsDir}/${shot.clip}.mp4`
+    const stored = `${clipsDir}/${storedClip(shot.clip, shot.room, shot.windowOpen)}.mp4`
     const fallback = async (): Promise<ShotResult> => ({ source: 'fallback', path: stored, view: await after(stored, shot) })
     if (!simulator) return fallback()
     const limit = late(timeoutMs)

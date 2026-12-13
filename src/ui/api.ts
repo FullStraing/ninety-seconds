@@ -1,4 +1,5 @@
 import type { Debrief, Ending, TurnRecord, World } from '../engine/types.ts'
+import { createStoredGames } from '../server/stored.ts'
 
 export interface GameView {
   readonly id: string
@@ -11,6 +12,9 @@ export interface ClipView {
   readonly url: string
 }
 
+/** The web edition has no server: the same rules run in the browser and the clips are stored ones. */
+export const IS_WEB_EDITION = import.meta.env.MODE === 'web'
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .catch(() => { throw new Error('The game server does not answer. Is it running?') })
@@ -19,7 +23,28 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return answer.data
 }
 
-export const startGame = (): Promise<GameView> => call('/api/games', {})
-export const sendMove = (id: string, text: string): Promise<GameView> => call(`/api/games/${id}/turns`, { text })
-export const getClip = (id: string, turn: number): Promise<ClipView> => call(`/api/games/${id}/clips/${turn}`)
-export const getDebrief = (id: string): Promise<Debrief> => call(`/api/games/${id}/debrief`)
+interface GameApi {
+  readonly startGame: () => Promise<GameView>
+  readonly sendMove: (id: string, text: string) => Promise<GameView>
+  readonly getClip: (id: string, turn: number) => Promise<ClipView>
+  readonly getDebrief: (id: string) => Promise<Debrief>
+}
+
+const server: GameApi = {
+  startGame: () => call('/api/games', {}),
+  sendMove: (id, text) => call(`/api/games/${id}/turns`, { text }),
+  getClip: (id, turn) => call(`/api/games/${id}/clips/${turn}`),
+  getDebrief: (id) => call(`/api/games/${id}/debrief`),
+}
+
+function inBrowser(): GameApi {
+  const games = createStoredGames()
+  return {
+    startGame: async () => games.start(),
+    sendMove: (id, text) => games.play(id, text),
+    getClip: async (id, turn) => ({ source: 'fallback', url: (await games.clip(id, turn)).path }),
+    getDebrief: (id) => games.debrief(id),
+  }
+}
+
+export const { startGame, sendMove, getClip, getDebrief } = IS_WEB_EDITION ? inBrowser() : server

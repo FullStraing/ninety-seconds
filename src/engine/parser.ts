@@ -36,17 +36,21 @@ const REFUSED: readonly (readonly [RegExp, ParsedAction['refusal']])[] = [
 /** Most specific first. Used when Claude cannot be reached, so the game never stops. */
 const KEYWORDS: readonly (readonly [RegExp, Action])[] = [
   [/elevator|\blift\b|лифт/i, 'use_elevator'],
-  [/break|smash|kick|throw|shatter|разби|выби|слома/i, 'break_window'],
+  [/\b(close|shut|lock)\b.*door|закр.*двер/i, 'other'],
+  [/(block|seal|cover|stuff).*(door|gap|crack)|щел/i, 'wet_towel'],
+  [/extinguish|(fight|put out).*fire|water on.*(fire|flame)|потуш/i, 'go_kitchen'],
+  [/(break|smash|kick|force).*door|(выби|слома).*двер/i, 'go_front_door'],
+  [/break|smash|kick|throw|shatter|chair.*window|hit.*window|разби|выби|слома/i, 'break_window'],
   [/towel|\bwet\b|cloth|полотен|намоч/i, 'wet_towel'],
-  [/\bcall\b|phone|911|112|dial|позвон|вызв|телефон/i, 'call_rescue'],
+  [/\bcall\b|phone|911|112|\bdial|firefighter|fire (department|service|brigade)|emergency|пожарн|спасател|позвон|вызв|телефон/i, 'call_rescue'],
   [/crawl|\blow\b|floor|ползт|пригн|полз/i, 'crawl_low'],
-  [/shout|scream|yell|whistl|wave|help|свист|крич|помощ/i, 'shout_help'],
+  [/shout|scream|yell|whistl|\bwav(e|ing)\b|signal|flash|help|сигнал|маш[уи]|свист|крич|помощ/i, 'shout_help'],
   [/(open|pull|force).*window|откр.*окн/i, 'open_window'],
   [/window|balcony|climb|ladder|окн|балкон/i, 'go_window'],
   [/kitchen|extinguish|кухн|потуш/i, 'go_kitchen'],
   [/bath|water|ванн/i, 'go_bathroom'],
-  [/door|exit|leave|stair|двер|выход|выйти|лестниц/i, 'go_front_door'],
-  [/wait|stay|hide|sleep|nothing|жд|подожд|спать/i, 'wait'],
+  [/door|exit|leave|stair|outside|hallway|corridor|run away|escape|get out|коридор|двер|выход|выйти|лестниц/i, 'go_front_door'],
+  [/wait|stay|hide|sleep|nothing|stand still|жд|подожд|спать/i, 'wait'],
 ]
 
 export function parseOffline(input: string): ParsedAction {

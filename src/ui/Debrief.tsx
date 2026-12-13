@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Debrief as Review, Ending } from '../engine/types.ts'
-import { getDebrief } from './api.ts'
+import { getDebrief, IS_WEB_EDITION } from './api.ts'
 import type { GameView } from './api.ts'
 
 interface Props {
@@ -12,8 +12,9 @@ const STAMPS: Record<Ending, string> = { escaped_window: 'ESCAPED', rescued: 'RE
 
 function shareLink(ending: Ending, score: number): string {
   const result = ending.startsWith('failed') ? 'I did not make it out' : 'I made it out alive'
-  const text = `90 SECONDS: you wake up to smoke and have 5 decisions. ${result}, with ${score}/100. Every consequence is filmed by FastPAN2 from @IFM_AI.`
-  return `https://x.com/intent/post?text=${encodeURIComponent(text)}`
+  const text = `90 SECONDS: you wake up to smoke and have 5 decisions. ${result}, with ${score}/100. Filmed by FastPAN2 from @IFM_AI.`
+  const page = IS_WEB_EDITION ? `&url=${encodeURIComponent(window.location.origin)}` : ''
+  return `https://x.com/intent/post?text=${encodeURIComponent(text)}${page}`
 }
 
 export function Debrief({ game, onAgain }: Props) {

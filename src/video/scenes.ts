@@ -82,6 +82,20 @@ export const roomFor = (clip: ClipKey, world: World): Room => BEATS[clip].room ?
 
 export const stillFor = (room: Room, windowOpen: boolean): Still => (room === 'bedroom' && windowOpen ? 'bedroom_open' : room)
 
+/** Stored clips of moves that can happen in any room, so the stored version never jumps back to the bedroom. */
+export const VARIANTS = [
+  'wait-hallway', 'wait-bathroom', 'wait-kitchen', 'wait-balcony', 'wait-bedroom_open',
+  'crawl_low-hallway', 'crawl_low-bathroom', 'crawl_low-kitchen', 'crawl_low-balcony', 'crawl_low-bedroom_open',
+  'failed_smoke-hallway', 'failed_smoke-bathroom', 'failed_smoke-kitchen', 'failed_smoke-bedroom_open',
+  'call_rescue-bedroom_open',
+] as const
+export type StoredClip = ClipKey | (typeof VARIANTS)[number]
+
+export function storedClip(clip: ClipKey, room: Room, windowOpen: boolean): StoredClip {
+  const name = `${clip}-${stillFor(room, windowOpen)}`
+  return VARIANTS.find((variant) => variant === name) ?? clip
+}
+
 /** How the person leaves one room, so the next one never starts out of nowhere. */
 export function exitFrom(from: Room, to: Room): string {
   if (from === 'bedroom' && to === 'balcony') return 'walks to the open window and climbs out through it'

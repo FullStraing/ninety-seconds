@@ -30,6 +30,8 @@ describe('parseAction', () => {
     ['climb out of the window', 'go_window'], ['call 911', 'call_rescue'], ['run to the front door', 'go_front_door'],
     ['get on the floor and crawl', 'crawl_low'], ['go to the bathroom', 'go_bathroom'], ['check the kitchen', 'go_kitchen'],
     ['позвонить спасателям', 'call_rescue'], ['разбить окно', 'break_window'], ['turn into a dragon', 'other'], ['выйти на лестницу', 'go_front_door'], ['whistle from the balcony', 'shout_help'],
+    ['kick the front door down', 'go_front_door'], ['close the bedroom door', 'other'], ['block the gap under the door', 'wet_towel'], ['hit the window with the chair', 'break_window'],
+    ['throw water on the fire', 'go_kitchen'], ['contact the fire department', 'call_rescue'], ['signal with the lamp', 'shout_help'], ['run outside', 'go_front_door'], ['вызвать пожарных', 'call_rescue'],
   ])('reads "%s" offline as %s', (text, action) => expect(parseOffline(text).action).toBe(action))
 })
 

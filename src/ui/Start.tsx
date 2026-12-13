@@ -1,3 +1,5 @@
+import { IS_WEB_EDITION } from './api.ts'
+
 interface Props {
   readonly onStart: () => void
   readonly error: string | null
@@ -10,6 +12,7 @@ export function Start({ onStart, error }: Props) {
         <h1>90<br />SECONDS</h1>
         <p className="lead">You wake up to smoke.<br />You have 5 decisions.</p>
         <button type="button" className="primary" onClick={onStart} autoFocus>START</button>
+        {IS_WEB_EDITION && <p className="edition">Web edition with clips FastPAN2 filmed in advance. In the live version it films every move as you play.</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <figure className="plate">

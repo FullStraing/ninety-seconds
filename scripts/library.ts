@@ -6,8 +6,8 @@ import type { ClipKey } from '../src/engine/types.ts'
 import { stillFrom } from '../src/video/ffmpeg.ts'
 import { buildPrompt, buildStillPrompt } from '../src/video/promptBuilder.ts'
 import { createReactorSimulator } from '../src/video/reactor.ts'
-import { BEATS, STILLS } from '../src/video/scenes.ts'
-import type { Still } from '../src/video/scenes.ts'
+import { BEATS, ROOMS, STILLS, VARIANTS } from '../src/video/scenes.ts'
+import type { Room, Still, StoredClip } from '../src/video/scenes.ts'
 
 // Makes the stills that keep every room looking the same, and the fallback clips.
 // Existing files are kept, so delete one (or name it) to make it again. Each clip costs credits.
@@ -36,10 +36,19 @@ async function makeStill(scene: Still): Promise<void> {
   await writeFile(still(scene), await stillFrom(draft, 'first'))
 }
 
-async function makeClip(clip: ClipKey): Promise<void> {
-  const room = BEATS[clip].room ?? 'bedroom'
-  const image = { bytes: new Uint8Array(await readFile(still(room))), mime: 'image/jpeg' as const }
-  await writeFile(`public/clips/${clip}.mp4`, await camera.simulate({ prompt: buildPrompt({ clip, room, smokeLevel: 1, seconds }), seconds, seed, image }))
+/** "wait-bedroom_open" is the move "wait", filmed from the still "bedroom_open". */
+function setting(name: StoredClip): { readonly clip: ClipKey; readonly room: Room; readonly from: Still } {
+  const [move, place] = name.split('-')
+  const clip = CLIP_KEYS.find((key) => key === move)
+  if (!clip) throw new Error(`Unknown clip ${name}`)
+  const from = STILLS.find((key) => key === place) ?? BEATS[clip].room ?? 'bedroom'
+  return { clip, from, room: ROOMS.find((key) => key === from) ?? 'bedroom' }
+}
+
+async function makeClip(name: StoredClip): Promise<void> {
+  const { clip, room, from } = setting(name)
+  const image = { bytes: new Uint8Array(await readFile(still(from))), mime: 'image/jpeg' as const }
+  await writeFile(`public/clips/${name}.mp4`, await camera.simulate({ prompt: buildPrompt({ clip, room, smokeLevel: 1, seconds }), seconds, seed, image }))
 }
 
 async function pick<Name extends string>(all: readonly Name[], path: (name: Name) => string): Promise<readonly Name[]> {
@@ -65,4 +74,4 @@ async function makeAll<Name extends string>(chosen: readonly Name[], make: (name
 
 await Promise.all(['public/clips', 'public/frames', 'data/stills'].map((path) => mkdir(path, { recursive: true })))
 if (mode === 'stills') await makeAll(await pick(STILLS, still), makeStill)
-else await makeAll(await pick(CLIP_KEYS, (name) => `public/clips/${name}.mp4`), makeClip)
+else await makeAll(await pick<StoredClip>([...CLIP_KEYS, ...VARIANTS], (name) => `public/clips/${name}.mp4`), makeClip)

@@ -31,6 +31,10 @@ After the ending, Claude Opus 5.5 reviews the player's decisions.
 
 We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans that did not name an accident, none showed one. In 2 clips that named it, both did. That is a small test, but it settled the design: FastPAN2 is the camera, and code is the judge.
 
+## Web edition
+
+`pnpm build:web` makes a static site in `dist-web`. It has no server, no keys and no Claude: the same rules run in the browser, keywords read the move, and clips that FastPAN2 filmed in advance show the result. The start screen says so.
+
 ## Rules for every scenario
 
 - **One map.** Every room has one fixed camera. Exits, objects and the danger have one place and one reason.

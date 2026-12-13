@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getClip, sendMove } from './api.ts'
+import { getClip, IS_WEB_EDITION, sendMove } from './api.ts'
 import type { ClipView, GameView } from './api.ts'
 import { Hud, LOW_OXYGEN } from './Hud.tsx'
 
@@ -89,7 +89,7 @@ export function Game({ first, onEnd }: Props) {
       <section className="stage">
         <figure className={`plate ${busy ? 'is-waiting' : ''}`}>
           <video key={clip?.url ?? 'intro'} src={clip?.url ?? '/clips/intro.mp4'} autoPlay muted playsInline aria-label={last?.line ?? 'You wake up to smoke'} />
-          {busy && (
+          {busy && !IS_WEB_EDITION && (
             <div className="waiting" role="status">
               <b>{phase === 'reading' ? 'DECIDING WHAT HAPPENS' : 'FASTPAN2 IS FILMING IT'}</b>
               <span>{waited}s</span>
@@ -97,7 +97,7 @@ export function Game({ first, onEnd }: Props) {
             </div>
           )}
           <figcaption>
-            <span>{clip ? (clip.source === 'live' ? `LIVE FASTPAN2 CLIP, ${clip.seconds}s AFTER YOUR MOVE` : 'STORED CLIP') : 'BEDROOM'}</span>
+            <span>{clip ? (clip.source === 'live' ? `LIVE FASTPAN2 CLIP, ${clip.seconds}s AFTER YOUR MOVE` : 'STORED FASTPAN2 CLIP') : 'BEDROOM'}</span>
             <span>DECISION {Math.min(world.turn + (ending ? 0 : 1), world.max_turns)} OF {world.max_turns}</span>
           </figcaption>
         </figure>
