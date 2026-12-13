@@ -14,7 +14,7 @@ cp .env.example .env
 pnpm start
 ```
 
-Open http://localhost:4190. Without keys the game still plays from start to finish, on stored FastPAN2 clips and keyword rules.
+Open http://localhost:4200. Without keys the game still plays from start to finish, on stored FastPAN2 clips and keyword rules.
 
 ## How a turn works
 

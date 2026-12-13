@@ -4,7 +4,7 @@ const ApiKey = z.string().trim().regex(/^\S+$/, 'The key contains a space or lin
 
 const EnvSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4190),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4200),
   DATA_DIR: z.string().default('data'),
   REACTOR_API_KEY: ApiKey,
   REACTOR_BASE_URL: z.url().default('https://api.reactor.inc'),
