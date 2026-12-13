@@ -1,0 +1,29 @@
+import { join } from 'node:path'
+import { serve } from '@hono/node-server'
+import Anthropic from '@anthropic-ai/sdk'
+import { loadConfig } from '../config.ts'
+import type { Config } from '../config.ts'
+import { createApiAsk } from '../llm/api.ts'
+import { createSubscriptionAsk } from '../llm/subscription.ts'
+import type { Ask } from '../llm/types.ts'
+import { createFilm } from '../video/fastpan.ts'
+import { createReactorSimulator } from '../video/reactor.ts'
+import { createApp } from './app.ts'
+import { createGames } from './game.ts'
+
+function askFor({ LLM, ANTHROPIC_API_KEY }: Config): Ask | null {
+  if (LLM === 'subscription') return createSubscriptionAsk()
+  return LLM === 'api' && ANTHROPIC_API_KEY ? createApiAsk(new Anthropic({ apiKey: ANTHROPIC_API_KEY, timeout: 60_000 })) : null
+}
+
+const config = loadConfig(process.env)
+const simulator = config.REACTOR_API_KEY
+  ? createReactorSimulator({ apiKey: config.REACTOR_API_KEY, baseUrl: config.REACTOR_BASE_URL, model: config.REACTOR_MODEL })
+  : null
+const film = createFilm({ simulator, framesDir: 'public/frames', seconds: config.CLIP_SECONDS, timeoutMs: config.CLIP_TIMEOUT_SECONDS * 1000 })
+const games = createGames({ ask: askFor(config), film, fastModel: config.FAST_MODEL, debriefModel: config.DEBRIEF_MODEL, clipsDir: join(config.DATA_DIR, 'clips') })
+
+serve({ fetch: createApp(games).fetch, hostname: config.HOST, port: config.PORT }, ({ port }) => {
+  console.info(`90 SECONDS: http://localhost:${port}`)
+  console.info(`Video: ${simulator ? config.REACTOR_MODEL : 'stored clips only'}. Claude: ${config.LLM}.`)
+})
