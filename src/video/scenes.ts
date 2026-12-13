@@ -106,8 +106,9 @@ export function exitFrom(from: Room, to: Room): string {
   return 'turns around, walks toward the camera and passes it, leaving the space behind empty'
 }
 
-/** The three futures from the first moment of the game, filmed in advance: the best of several takes. */
-export const PREPARED = ['three-fast', 'three-safe', 'three-creative'] as const
+/** Filmed in advance, the best of several takes: the three futures from the first moment, and the ladder ending.
+ * Filmed live, the ladder did not always come. */
+export const PREPARED = ['three-fast', 'three-safe', 'three-creative', 'escape_window'] as const
 export type Prepared = (typeof PREPARED)[number]
 
 /** The two ends of the bedroom. FastPAN2 leaves the person where they are unless the way across is named. */

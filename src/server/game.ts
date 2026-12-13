@@ -148,7 +148,7 @@ export function createGames(deps: GameDeps) {
     const shot = view.then((last) => deps.film({
       clip: result.clip, room, spot: spotOf(parsed.action, room),
       outcome: result.ending?.startsWith('failed') ? undefined : deedOf(parsed.action, room),
-      prepared: strategy && world.turn === 0 ? `three-${strategy}` : undefined, attempt: parsed.visual || ATTEMPTS[parsed.action],
+      prepared: result.clip === 'escape_window' ? 'escape_window' : strategy && world.turn === 0 ? `three-${strategy}` : undefined, attempt: parsed.visual || ATTEMPTS[parsed.action],
       complication, seed: 1 + Math.floor(Math.random() * MAX_SEED), path: clipPath(id, number),
       smokeLevel: world.smoke_level, windowOpen: result.world.flags.window_open, view: last,
     }))
