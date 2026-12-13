@@ -18,15 +18,19 @@ pnpm start
 
 Open http://localhost:4200. Without keys the game still plays from start to finish, on stored FastPAN2 clips and keyword rules.
 
+## Before a level
+
+Every level opens with a short story: three lines light up one by one in the dark, then the clock, the goal and BEGIN. The lines of the ready levels are written by hand, and Claude writes them for a level made from photos (`intro` in `src/level/types.ts`, screen in `src/ui/Briefing.tsx`). SKIP, Enter or Escape jumps to the clock, and replays go straight to the game.
+
 ## How a turn works
 
 A turn has three states:
 
 - **Propose.** The player types an action and presses SEE THE FUTURE.
-- **Preview.** The steps below run and FastPAN2 films the outcome, labelled "FUTURE PREVIEW — THIS HAS NOT HAPPENED YET". The game state does not change.
+- **Preview.** The steps below run and FastPAN2 films the outcome, labelled FUTURE, with its cost marked on the clock and the oxygen bar. The game state does not change.
 - **Decide.** DO IT applies the outcome that was already computed and keeps the same clip: nothing is filmed again. CHANGE MY MIND throws the future away and costs 5 seconds of game time, but no decision, oxygen or step. If thinking empties the clock, the game ends.
 
-Every future starts from the last frame the player saw in the present, so all the futures the player checks branch from the same moment. A discarded future leaves that frame alone. The incident log shows discarded futures in grey, and the report counts futures checked and disasters avoided.
+Every future starts from the last frame the player saw in the present, so all the futures the player checks branch from the same moment. A discarded future leaves that frame alone. The line under the clock shows discarded futures as small branches, and the report counts futures checked and disasters avoided.
 
 What happens in Preview:
 
@@ -49,7 +53,7 @@ Once per game the player can press SHOW ME THREE FUTURES. The engine proposes th
 | Slow and safe | more | least lost | Go low through the lounge |
 | Creative | most in this example | some lost | Grab your laptop first |
 
-FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The three futures at the start of the fire level and of the two photo levels were filmed in advance, and we kept the best of several takes. While anything is being made, the screen shows a spinner and a random tip for real emergencies (`src/ui/tips.ts`). The player watches them side by side and presses LIVE THIS FUTURE on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the incident log keeps them in grey. The report says which future was lived and what it cost. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
+FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The three futures at the start of the fire level and of the two photo levels were filmed in advance, and we kept the best of several takes. While anything is being made, the screen shows a spinner and a random tip for real emergencies (`src/ui/tips.ts`). The player watches them side by side and presses LIVE IT on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the time line keeps them as branches. The report says which future was lived and what it cost. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
 
 ## Why the engine decides, not the model
 
@@ -57,17 +61,17 @@ We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans
 
 ## Levels from photos
 
-"Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. After that it plays like the fire level, three futures included. It takes 30 to 60 seconds. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
+YOUR PLACE on the start screen takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. After that it plays like the fire level, three futures included. It takes about a minute. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
 
 Two examples are on the start screen: an office kitchen and the coworking space where the hackathon took place. Their stories were written in advance (`src/level/stories`), and so were their main films: `src/level/tapes.ts` lists them, and the files are in `public/demo`. The best of several takes was kept. An action without a stored film is filmed live from the same frame.
 
-For the stored three futures FastPAN2 got one frame and one action, and not how it ends. The line "FASTPAN2 SHOWED" on each card was written by us after watching the film, and the costs come from the game's rules, not from the film. Three of the four coworking photos (hall, lounge and corner room) were edited with an image model to take out the people who were in them, and the fourth is a crop with nobody in it. The game never films real people.
+For the stored three futures FastPAN2 got one frame and one action, and not how it ends. The costs come from the game's rules, not from the film. Three of the four coworking photos (hall, lounge and corner room) were edited with an image model to take out the people who were in them, and the fourth is a crop with nobody in it. The game never films real people.
 
 What works and what is untested is in [docs/CONTEXT.md](docs/CONTEXT.md).
 
 ## Web edition
 
-`pnpm build:web` makes a static site in `dist-web`. It has no server, no keys and no Claude: the same rules run in the browser, keywords read the move, and clips that FastPAN2 filmed in advance show the result. The start screen says so.
+`pnpm build:web` makes a static site in `dist-web`. It has no server, no keys and no Claude: the same rules run in the browser, keywords read the move, and clips that FastPAN2 filmed in advance show the result.
 
 ## Rules for every scenario
 
