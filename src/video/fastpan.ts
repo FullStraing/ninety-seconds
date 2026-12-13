@@ -3,7 +3,7 @@ import { saveClip, stillFrom } from './ffmpeg.ts'
 import { buildExitPrompt, buildPrompt } from './promptBuilder.ts'
 import type { ShotRequest } from './promptBuilder.ts'
 import { stillFor, storedClip } from './scenes.ts'
-import type { Prepared, Room, Spot } from './scenes.ts'
+import type { Room, Spot } from './scenes.ts'
 import type { Simulator } from './types.ts'
 
 /** What the player saw last: the room, and the last frame of every room visited so far. */
@@ -21,7 +21,7 @@ export interface Shot extends Omit<ShotRequest, 'seconds' | 'walkTo'> {
   readonly windowOpen: boolean
   readonly view: View
   /** A clip filmed in advance for exactly this moment. Nothing is filmed then. */
-  readonly prepared?: Prepared | undefined
+  readonly prepared?: string | undefined
 }
 export interface ShotResult {
   /** live: FastPAN2 filmed this turn. fallback: the stored clip of the same kind. */
@@ -41,7 +41,7 @@ export interface FilmOptions {
   readonly cueMs?: number
 }
 /** Long enough to read one safety tip. */
-export const CUE_MS = 4000
+export const CUE_MS = 2500
 
 export const late = (ms: number): { readonly promise: Promise<never>; readonly cancel: () => void } => {
   const { promise, reject } = Promise.withResolvers<never>()

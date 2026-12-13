@@ -1,4 +1,4 @@
-import type { Action, ClipKey, World } from '../engine/types.ts'
+import type { Action, ClipKey, TurnRecord, World } from '../engine/types.ts'
 
 /** The apartment. Every room has one camera that never moves, and the fire has one place: the kitchen. */
 export const ROOMS = ['bedroom', 'hallway', 'bathroom', 'kitchen', 'balcony'] as const
@@ -106,10 +106,35 @@ export function exitFrom(from: Room, to: Room): string {
   return 'turns around, walks toward the camera and passes it, leaving the space behind empty'
 }
 
-/** Filmed in advance, the best of several takes: the three futures from the first moment, and the ladder ending.
- * Filmed live, the ladder did not always come. */
-export const PREPARED = ['three-fast', 'three-safe', 'three-creative', 'escape_window'] as const
-export type Prepared = (typeof PREPARED)[number]
+/** A clip filmed in advance, the best of several takes. It fits one moment: this action right after exactly these. */
+interface StoredScene {
+  readonly action: Action
+  readonly after: readonly Action[]
+  readonly file: string
+}
+const STORED_SCENES: readonly StoredScene[] = [
+  { action: 'break_window', after: [], file: 'three-fast' },
+  { action: 'seal_door', after: [], file: 'three-safe' },
+  { action: 'signal_window', after: [], file: 'three-creative' },
+  { action: 'call_rescue', after: [], file: 'fire-call' },
+  { action: 'go_front_door', after: [], file: 'fire-door' },
+  { action: 'go_front_door', after: ['break_window'], file: 'fire-door-fast' },
+  { action: 'go_front_door', after: ['seal_door'], file: 'fire-door-safe' },
+  { action: 'go_front_door', after: ['signal_window'], file: 'fire-door-creative' },
+  { action: 'call_rescue', after: ['break_window'], file: 'fire-call-fast' },
+  { action: 'call_rescue', after: ['seal_door'], file: 'fire-call-safe' },
+  { action: 'call_rescue', after: ['signal_window'], file: 'fire-call-creative' },
+  { action: 'go_window', after: ['break_window', 'call_rescue'], file: 'fire-climb' },
+  { action: 'break_window', after: ['seal_door', 'call_rescue'], file: 'fire-smash-safe' },
+  { action: 'seal_door', after: ['signal_window', 'call_rescue'], file: 'fire-seal-creative' },
+]
+/** Filmed live, the ladder did not always come, so this ending is always the stored one. */
+const LADDER: ClipKey = 'escape_window'
+export const PREPARED: readonly string[] = [...new Set(STORED_SCENES.map(({ file }) => file)), LADDER]
+
+/** The stored clip for this exact moment. Undefined: FastPAN2 films it now. */
+export const preparedFor = (clip: ClipKey, action: Action, done: readonly Action[]): string | undefined =>
+  clip === LADDER ? LADDER : STORED_SCENES.find((scene) => scene.action === action && scene.after.join() === done.join())?.file
 
 /** The two ends of the bedroom. FastPAN2 leaves the person where they are unless the way across is named. */
 export type Spot = 'window' | 'door'
@@ -148,4 +173,10 @@ export const ATTEMPTS: Partial<Record<Action, string>> = {
   seal_door: 'kneels at the door and presses clothes into the gap under it',
   go_bedroom: 'walks into the room and looks around',
   open_window: 'grabs the window handle with both hands and pulls hard',
+}
+
+/** The stored clip that shows a turn best, for the report. */
+export function clipOf(history: readonly TurnRecord[], { turn, clip, action, after }: TurnRecord): string {
+  const done = history.filter((record) => record.turn < turn).map((record) => record.action)
+  return preparedFor(clip, action, done) ?? storedClip(clip, roomFor(clip, after), after.flags.window_open)
 }
