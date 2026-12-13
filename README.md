@@ -59,7 +59,9 @@ We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans
 
 "Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. After that it plays like the fire level, three futures included. It takes 30 to 60 seconds. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
 
-Two examples are on the start screen: an office kitchen and the coworking space where the hackathon took place. Their stories were written in advance (`src/level/stories`). Their clips are not stored: FastPAN2 films every one while you play. Three of the four coworking photos (hall, lounge and corner room) were edited with an image model to take out the people who were in them, and the fourth is a crop with nobody in it. The game never films real people.
+Two examples are on the start screen: an office kitchen and the coworking space where the hackathon took place. Their stories were written in advance (`src/level/stories`), and so were their main films: `src/level/tapes.ts` lists them, and the files are in `public/demo`. The best of several takes was kept. An action without a stored film is filmed live from the same frame.
+
+For the stored three futures FastPAN2 got one frame and one action, and not how it ends. The line "FASTPAN2 SHOWED" on each card was written by us after watching the film, and the costs come from the game's rules, not from the film. Three of the four coworking photos (hall, lounge and corner room) were edited with an image model to take out the people who were in them, and the fourth is a crop with nobody in it. The game never films real people.
 
 What works and what is untested is in [docs/CONTEXT.md](docs/CONTEXT.md).
 
