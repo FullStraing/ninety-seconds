@@ -1,6 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { joinClips, stillFrom } from './ffmpeg.ts'
+import { readFile } from 'node:fs/promises'
+import { saveClip, stillFrom } from './ffmpeg.ts'
 import { buildExitPrompt, buildPrompt } from './promptBuilder.ts'
 import type { ShotRequest } from './promptBuilder.ts'
 import { stillFor, storedClip } from './scenes.ts'
@@ -34,7 +33,7 @@ export interface FilmOptions {
   readonly timeoutMs: number
 }
 
-const late = (ms: number): { readonly promise: Promise<never>; readonly cancel: () => void } => {
+export const late = (ms: number): { readonly promise: Promise<never>; readonly cancel: () => void } => {
   const { promise, reject } = Promise.withResolvers<never>()
   const timer = setTimeout(() => reject(new Error(`no clip after ${ms / 1000}s`)), ms)
   return { promise, cancel: () => clearTimeout(timer) }
@@ -61,16 +60,6 @@ export function createFilm({ simulator, framesDir, clipsDir, seconds, timeoutMs 
     return Promise.all([take(buildExitPrompt(view.room, room, smokeLevel, seconds), lastSeen), main])
   }
 
-  async function save(parts: readonly Uint8Array[], path: string): Promise<void> {
-    await mkdir(dirname(path), { recursive: true })
-    const [only] = parts
-    if (parts.length === 1 && only) return writeFile(path, only)
-    const files = parts.map((_, index) => `${path}.part${index}.mp4`)
-    await Promise.all(parts.map((part, index) => writeFile(files[index] ?? '', part)))
-    await joinClips(files, path)
-    await Promise.all(files.map((file) => rm(file, { force: true })))
-  }
-
   /** Asks FastPAN2 for the turn's clip. Any trouble ends in the stored clip, so the game never hangs. */
   return async (shot) => {
     const stored = `${clipsDir}/${storedClip(shot.clip, shot.room, shot.windowOpen)}.mp4`
@@ -78,7 +67,7 @@ export function createFilm({ simulator, framesDir, clipsDir, seconds, timeoutMs 
     if (!simulator) return fallback()
     const limit = late(timeoutMs)
     try {
-      await save(await Promise.race([shoot(simulator, shot), limit.promise]), shot.path)
+      await saveClip(await Promise.race([shoot(simulator, shot), limit.promise]), shot.path)
       return { source: 'live', path: shot.path, view: await after(shot.path, shot) }
     } catch (error) {
       console.warn(`Showing the stored clip ${shot.clip}: ${String(error)}`)

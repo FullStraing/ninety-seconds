@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
+import { pictureBlock } from './picture.ts'
 import type { Ask } from './types.ts'
 
-const TIMEOUT_MS = 60_000
+const TIMEOUT_MS = 150_000
 /** Claude Code needs these to find its own sign-in. Keys from .env stay out. */
 const PASSED_ON = ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY']
 
@@ -72,8 +73,9 @@ const argsFor = (model: string, system: string, schema: z.ZodType): readonly str
 
 /** Asks through the Claude Code sign-in on this machine, within the plan's limits. For personal use. */
 export function createSubscriptionAsk(run: RunClaude = runClaude): Ask {
-  return async ({ schema, model, system, text }) => {
-    const message = JSON.stringify({ type: 'user', message: { role: 'user', content: text } })
+  return async ({ schema, model, system, text, images = [] }) => {
+    const content = [...images.map(pictureBlock), { type: 'text', text }]
+    const message = JSON.stringify({ type: 'user', message: { role: 'user', content } })
     const answer = schema.safeParse(answerIn(await run(argsFor(model, system, schema), `${message}\n`)))
     if (!answer.success) throw new Error('Claude Code returned an unusable answer')
     return answer.data

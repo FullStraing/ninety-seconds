@@ -6,4 +6,6 @@ export type Ask = <Schema extends z.ZodType>(question: {
   readonly model: string
   readonly system: string
   readonly text: string
+  /** JPEG pictures, shown before the text. */
+  readonly images?: readonly Uint8Array[]
 }) => Promise<z.infer<Schema>>

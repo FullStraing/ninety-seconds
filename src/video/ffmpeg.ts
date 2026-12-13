@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 
 /** Runs ffmpeg without a shell and returns its stdout. */
 export function runTool(command: 'ffmpeg', args: readonly string[], input?: Uint8Array): Promise<Buffer> {
@@ -29,4 +30,15 @@ export async function joinClips(files: readonly string[], target: string): Promi
 export function stillFrom(path: string, at: 'first' | 'last'): Promise<Buffer> {
   const seek = at === 'first' ? [] : ['-sseof', '-0.15']
   return runTool('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...seek, '-i', path, '-frames:v', '1', '-q:v', '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'])
+}
+
+/** Writes one clip, or several joined into one. */
+export async function saveClip(parts: readonly Uint8Array[], path: string): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  const [only] = parts
+  if (parts.length === 1 && only) return writeFile(path, only)
+  const files = parts.map((part, index) => ({ part, file: `${path}.part${index}.mp4` }))
+  await Promise.all(files.map(({ part, file }) => writeFile(file, part)))
+  await joinClips(files.map(({ file }) => file), path)
+  await Promise.all(files.map(({ file }) => rm(file, { force: true })))
 }

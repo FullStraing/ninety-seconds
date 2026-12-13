@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
+import { pictureBlock } from './picture.ts'
 import type { Ask } from './types.ts'
 
 function describe(error: unknown): Error {
@@ -12,13 +13,13 @@ function describe(error: unknown): Error {
 
 /** Asks through the Claude API, with the key from .env. */
 export function createApiAsk(client: Anthropic): Ask {
-  return async ({ schema, model, system, text }) => {
+  return async ({ schema, model, system, text, images = [] }) => {
     const response = await client.beta.messages
       .parse({
         model,
         max_tokens: 16_000,
         system,
-        messages: [{ role: 'user', content: text }],
+        messages: [{ role: 'user', content: [...images.map(pictureBlock), { type: 'text', text }] }],
         output_config: { effort: 'low', format: betaZodOutputFormat(schema) },
       })
       .catch((error: unknown) => { throw describe(error) })
