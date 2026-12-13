@@ -6,7 +6,7 @@ Built for the IFM PAN 2 hackathon, December 13, 2026.
 
 ## Run
 
-Needs Node 24+, pnpm and ffmpeg (only for making clips).
+Needs Node 24+, pnpm and ffmpeg.
 
 ```bash
 pnpm install
@@ -22,7 +22,7 @@ Open http://localhost:4190. Without keys the game still plays from start to fini
 2. **Engine** (plain code, `src/engine/state.ts`) is the only source of truth. It tracks fire, smoke, oxygen, time and location, and picks the outcome.
 3. **Game master** (Claude) sometimes adds a complication. It can cost at most 10 oxygen and cannot change the rules.
 4. **Prompt builder** (code) writes FastPAN2's structured caption: the player's move, the outcome, and the fixed facts of the world, every time.
-5. **FastPAN2** on Reactor films five seconds, starting from a still of that room, so the place and the person stay the same.
+5. **FastPAN2** on Reactor films five seconds, starting from the last frame the player saw. When the player changes rooms, it also films the walk out, at the same time, and the two parts are joined. Rooms already visited are remembered.
 6. If the clip fails or takes over 90 seconds, the stored clip of the same kind plays.
 
 After the ending, Claude Opus 5.5 reviews the player's decisions.
@@ -30,6 +30,16 @@ After the ending, Claude Opus 5.5 reviews the player's decisions.
 ## Why the engine decides, not the model
 
 We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans that did not name an accident, none showed one. In 2 clips that named it, both did. That is a small test, but it settled the design: FastPAN2 is the camera, and code is the judge.
+
+## Rules for every scenario
+
+- **One map.** Every room has one fixed camera. Exits, objects and the danger have one place and one reason.
+- **One source of danger.** The fire is in the kitchen, next to the front door. It grows, but it never moves.
+- **Continuity.** A clip starts where the last one ended. Broken things stay broken.
+- **Only what a real person could do.** Jumping, violence and magic are refused, cost no turn and are never filmed.
+- **Name only what is in the shot.** FastPAN2 draws what it reads: the word "kitchen" put a stove next to the bed.
+
+What works is fixed. Chance decides only the complications (half of turns 2 to 4, up to 10 oxygen) and how each clip looks.
 
 ## Clips
 
