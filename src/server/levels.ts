@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { LevelError } from '../level/service.ts'
 import type { Levels } from '../level/service.ts'
 import type { LevelClip } from '../level/film.ts'
-import { findExample } from '../level/examples.ts'
+import { findExample, recognise } from '../level/examples.ts'
 import { MAX_PHOTOS, MAX_TURNS } from '../level/types.ts'
 import { stillFrom } from '../video/ffmpeg.ts'
 import { ChoiceSchema, OptionsSchema } from './schemas.ts'
@@ -37,7 +37,10 @@ export function addLevelRoutes(app: Hono, levels: Levels | null): void {
     if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Add photos' }, 400)
     const photos = input.data.photos.map((photo) => new Uint8Array(Buffer.from(photo, 'base64')))
     if (!photos.every(isJpeg)) return c.json({ success: false, error: 'Photos must be JPEG.' }, 400)
-    return c.json({ success: true, data: on().create(photos, input.data.idea) }, 202)
+    const game = on()
+    // An idea of the player's own needs a new story, even in a place the game knows.
+    const known = input.data.idea ? null : await recognise(photos)
+    return c.json({ success: true, data: known ? game.start(known.story, known.photos) : game.create(photos, input.data.idea) }, 202)
   })
   /** A level written before the game, from photos in this repository. It is filmed live like any other. */
   app.post('/api/examples/:name', async (c) => {
