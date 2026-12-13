@@ -79,5 +79,8 @@ export interface LevelClipView {
 }
 export const createLevel = (photos: readonly string[], idea: string): Promise<LevelSummary> => call('/api/levels', { photos, idea })
 export const getLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}`)
-export const sendLevelMove = (id: string, text: string): Promise<LevelSummary> => call(`/api/levels/${id}/turns`, { text })
+export const seeLevelFuture = (id: string, text: string): Promise<LevelSummary> => call(`/api/levels/${id}/futures`, { text })
+export const doLevelFuture = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/commit`, {})
+export const dropLevelFuture = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}/discard`, {})
 export const getLevelClip = (id: string, turn: number): Promise<LevelClipView> => call(`/api/levels/${id}/clips/${turn}`)
+export const getLevelFutureClip = (id: string, future: number): Promise<LevelClipView> => call(`/api/levels/${id}/futures/${future}`)

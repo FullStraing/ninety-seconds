@@ -91,24 +91,45 @@ describe('a level over HTTP', () => {
       await vi.waitFor(async () => expect((await read(data.id)).state).toBe('ready'))
       return data.id
     }
-    return { app, post, build, read, simulate }
+    /** SEE THE FUTURE, then DO IT. Answers with the first failure. */
+    const turn = async (id: string, text: string) => {
+      const seen = await post(`/api/levels/${id}/futures`, { text })
+      return seen.ok ? post(`/api/levels/${id}/commit`, {}) : seen
+    }
+    return { app, post, build, read, simulate, turn }
   }
   it('starts from the photo, hides the solution and plays to the win', async () => {
-    const { app, post, build, read, simulate } = await setup()
+    const { app, build, read, simulate, turn } = await setup()
     const id = await build()
     expect(JSON.stringify(await read(id))).not.toContain('flip_breaker')
     await app.request(`/api/levels/${id}/clips/0`)
     expect(simulate.mock.calls[0]?.[0].image?.bytes).toEqual(photo)
-    expect((await post(`/api/levels/${id}/turns`, { text: 'fly' })).status).toBe(422)
-    for (const text of ['to_kitchen', 'flip_breaker', 'to_hall', 'open_door']) expect((await post(`/api/levels/${id}/turns`, { text })).status).toBe(200)
+    expect((await turn(id, 'fly')).status).toBe(422)
+    for (const text of ['to_kitchen', 'flip_breaker', 'to_hall', 'open_door']) expect((await turn(id, text)).status).toBe(200)
     expect((await read(id)).game).toMatchObject({ ending: 'won', solution: ['do to_kitchen', 'do flip_breaker', 'do to_hall', 'do open_door'] })
     expect(await (await app.request(`/api/levels/${id}/clips/4`)).json()).toMatchObject({ data: { url: `/api/levels/${id}/clips/4/video` } })
-    expect((await post(`/api/levels/${id}/turns`, { text: 'shout' })).status).toBe(409)
+    expect((await turn(id, 'shout')).status).toBe(409)
+  })
+  it('shows a future from the present frame, and lets the player turn it down for 5 seconds', async () => {
+    const { app, post, build, read, simulate, turn } = await setup()
+    const id = await build()
+    await app.request(`/api/levels/${id}/clips/0`)
+    const seen = ((await (await post(`/api/levels/${id}/futures`, { text: 'pull_door' })).json()) as { data: LevelSummary }).data.game
+    expect(seen).toMatchObject({ world: { turn: 0, time: 90, gauge: 100 }, preview: { number: 1, worked: true, after: { turn: 1, gauge: 72 } } })
+    expect(await (await app.request(`/api/levels/${id}/futures/1`)).json()).toMatchObject({ data: { url: `/api/levels/${id}/futures/1/video` } })
+    expect((await post(`/api/levels/${id}/futures`, { text: 'shout' })).status).toBe(409)
+    const back = ((await (await post(`/api/levels/${id}/discard`, {})).json()) as { data: LevelSummary }).data.game
+    expect(back).toMatchObject({ preview: null, history: [], world: { turn: 0, time: 85, gauge: 100 }, futures: [{ choice: 'discarded', at: 90 }] })
+    await turn(id, 'shout')
+    await app.request(`/api/levels/${id}/clips/1`)
+    expect(simulate).toHaveBeenCalledTimes(3) // the opening, the future turned down and the one taken: nothing filmed twice
+    expect(simulate.mock.calls[2]?.[0].image?.bytes).toEqual(simulate.mock.calls[1]?.[0].image?.bytes) // both futures start from the same frame
+    expect((await read(id)).game).toMatchObject({ world: { turn: 1, time: 70 }, futures: [{ choice: 'discarded' }, { choice: 'taken', turn: 1 }] })
   })
   it('films the danger as an event until a move stops it', async () => {
-    const { app, post, build, simulate } = await setup()
+    const { app, build, simulate, turn } = await setup()
     const id = await build()
-    for (const text of ['shout', 'to_kitchen', 'flip_breaker', 'to_hall']) await post(`/api/levels/${id}/turns`, { text })
+    for (const text of ['shout', 'to_kitchen', 'flip_breaker', 'to_hall']) await turn(id, text)
     await app.request(`/api/levels/${id}/clips/4`)
     const prompts = simulate.mock.calls.map(([{ prompt }]) => prompt)
     expect(prompts[0]).toContain('The lamp bursts in sparks.')
@@ -116,9 +137,9 @@ describe('a level over HTTP', () => {
     expect(prompts.filter((prompt) => prompt.includes('A hall.')).at(-1)).not.toContain('sparks')
   })
   it('goes on without a clip when the camera fails', async () => {
-    const { app, post, build } = await setup(true)
+    const { app, build, turn } = await setup(true)
     const id = await build()
-    expect((await post(`/api/levels/${id}/turns`, { text: 'something odd' })).status).toBe(200)
+    expect((await turn(id, 'something odd')).status).toBe(200)
     expect(await (await app.request(`/api/levels/${id}/clips/1`)).json()).toMatchObject({ data: { url: null } })
   })
   it('refuses files that are not photos', async () => {

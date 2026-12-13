@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { LevelError } from '../level/service.ts'
 import type { Levels } from '../level/service.ts'
+import type { LevelClip } from '../level/film.ts'
 import { MAX_PHOTOS, MAX_TURNS } from '../level/types.ts'
 import { stillFrom } from '../video/ffmpeg.ts'
 import { heicToJpeg, isJpeg } from './photos.ts'
@@ -17,6 +18,7 @@ const NewSchema = z.object({
 })
 const TurnSchema = z.object({ text: z.string().trim().min(1, 'Type what you do').max(200, 'Keep it under 200 characters') })
 const ClipNumber = z.coerce.number().int().min(0).max(MAX_TURNS)
+const FutureNumber = z.coerce.number().int().min(1).max(1000)
 
 /** Levels made from the player's photos. Photos are kept in memory only, and go to Claude and FastPAN2. */
 export function addLevelRoutes(app: Hono, levels: Levels | null): void {
@@ -37,27 +39,36 @@ export function addLevelRoutes(app: Hono, levels: Levels | null): void {
     return c.json({ success: true, data: on().create(photos, input.data.idea) }, 202)
   })
   app.get('/api/levels/:id', (c) => c.json({ success: true, data: on().summary(c.req.param('id')) }))
-  app.post('/api/levels/:id/turns', bodyLimit({ maxSize: 4096 }), async (c) => {
+  /** SEE THE FUTURE, then DO IT or CHANGE MY MIND. */
+  app.post('/api/levels/:id/futures', bodyLimit({ maxSize: 4096 }), async (c) => {
     const input = TurnSchema.safeParse(await c.req.json().catch(() => null))
-    if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Type what you do' }, 400)
-    return c.json({ success: true, data: await on().turn(c.req.param('id'), input.data.text) })
+    if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Type what you want to do' }, 400)
+    return c.json({ success: true, data: await on().preview(c.req.param('id'), input.data.text) })
   })
+  app.post('/api/levels/:id/commit', (c) => c.json({ success: true, data: on().commit(c.req.param('id')) }))
+  app.post('/api/levels/:id/discard', (c) => c.json({ success: true, data: on().discard(c.req.param('id')) }))
 
-  const pathOf = async (id: string, number: string): Promise<string | null> => {
-    const index = ClipNumber.safeParse(number)
-    if (!index.success) throw new LevelError('No such clip.', 404)
-    return (await on().clip(id, index.data)).path
+  addLevelClips(app, '/api/levels/:id/clips/:number', ClipNumber, (id, number) => on().clip(id, number))
+  addLevelClips(app, '/api/levels/:id/futures/:number', FutureNumber, (id, number) => on().futureClip(id, number))
+}
+
+/** A clip, its video and its first frame. A clip that could not be filmed has no url. */
+function addLevelClips(app: Hono, base: string, numbers: z.ZodType<number>, find: (id: string, number: number) => Promise<LevelClip>): void {
+  const pathOf = async (id: string | undefined, number: string | undefined): Promise<string | null> => {
+    const index = numbers.safeParse(number)
+    if (!index.success || !id) throw new LevelError('No such clip.', 404)
+    return (await find(id, index.data)).path
   }
-  app.get('/api/levels/:id/clips/:turn', async (c) => {
-    const path = await pathOf(c.req.param('id'), c.req.param('turn'))
+  app.get(base, async (c) => {
+    const path = await pathOf(c.req.param('id'), c.req.param('number'))
     return c.json({ success: true, data: path ? { url: `${c.req.path}/video`, poster: `${c.req.path}/poster` } : { url: null, poster: null } })
   })
-  app.get('/api/levels/:id/clips/:turn/video', async (c, next) => {
-    const path = await pathOf(c.req.param('id'), c.req.param('turn'))
+  app.get(`${base}/video`, async (c, next) => {
+    const path = await pathOf(c.req.param('id'), c.req.param('number'))
     return (path && (await serveStatic({ path: relative(process.cwd(), path) })(c, next))) || c.notFound()
   })
-  app.get('/api/levels/:id/clips/:turn/poster', async (c) => {
-    const path = await pathOf(c.req.param('id'), c.req.param('turn'))
+  app.get(`${base}/poster`, async (c) => {
+    const path = await pathOf(c.req.param('id'), c.req.param('number'))
     return path ? c.body(new Uint8Array(await stillFrom(path, 'first')), 200, { 'Content-Type': 'image/jpeg' }) : c.notFound()
   })
 }

@@ -4,6 +4,8 @@ export const MAX_PHOTOS = 8
 export const MAX_PLACES = 4
 export const MAX_TURNS = 6
 export const TURN_SECONDS = 15
+/** What changing your mind costs. */
+export const THINK_SECONDS = 5
 /** The gauge drops by this much every turn, on top of what a move costs. */
 export const DRAIN = 8
 

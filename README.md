@@ -45,7 +45,7 @@ We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans
 
 ## Levels from photos (unfinished)
 
-On the start screen, "Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 films every turn starting from the photos. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
+On the start screen, "Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. Then every action works as in the fire level: FastPAN2 films its future in the player's own place, starting from the frame on screen, and the player chooses DO IT or CHANGE MY MIND. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
 
 The code is in `src/level`. What works and what is untested is in [docs/CONTEXT.md](docs/CONTEXT.md).
 
