@@ -5,7 +5,7 @@ import { DRAIN, MAX_TURNS, THINK_SECONDS, TURN_SECONDS } from '../level/types.ts
 import { doLevelFuture, dropLevelFuture, getLevelClip, getLevelFutureClip, levelNow, levelPhoto, loadPoster, seeLevelFuture, seeThreeLevel } from './api.ts'
 import type { LevelClipView, LevelSummary } from './api.ts'
 import { Gauge, LOW_OXYGEN } from './Hud.tsx'
-import { useStopwatch } from './useStopwatch.ts'
+import { Waiting } from './Waiting.tsx'
 import { Smoke, ThreeFutures, ThreeFuturesButton } from './ThreeFutures.tsx'
 import { Compare, filled, NotFilmed, Propose } from './Futures.tsx'
 
@@ -61,7 +61,6 @@ export function LevelGame({ first, onNew, onHome }: Props) {
   const filming = phase === 'opening' || phase === 'reading' || phase === 'filming'
   const busy = filming || phase === 'deciding'
   const choosing = level.game?.three === 'choosing'
-  const waited = useStopwatch(filming || (choosing && three.length < (level.game?.previews.length ?? 0)))
   const asked = filled(moves)
 
   useEffect(() => {
@@ -173,7 +172,7 @@ export function LevelGame({ first, onNew, onHome }: Props) {
             number: seen.number, strategy: seen.strategy ?? 'fast', action: seen.input, outcome: seen.line, seen: seen.seen, clip: three.find(({ number }) => number === seen.number),
             cost: `${world.time - seen.after.time}s · ${world.gauge - seen.after.gauge}% ${game.gauge.toUpperCase()}`,
           }))}
-          photo={levelNow(level.id, world.turn)} waited={waited} busy={busy} onLive={(number) => decide(number)} recorded={game.recorded} source={game.recorded ? "Filmed by FastPAN2 from one photo of this place." : "Filmed live by FastPAN2 from this photo."}
+          photo={levelNow(level.id, world.turn)} busy={busy} onLive={(number) => decide(number)} source={game.recorded ? "Filmed by FastPAN2 from one photo of this place." : "Filmed live by FastPAN2 from this photo."}
         />
         {error && <p className="error" role="alert">{error}</p>}
       </section>}
@@ -182,13 +181,7 @@ export function LevelGame({ first, onNew, onHome }: Props) {
           {!shown?.url && <Smoke photo={levelPhoto(level.id, world.place)} />}
           {shown?.url && <video key={shown.url} src={shown.url} poster={shown.poster ?? undefined} autoPlay muted playsInline aria-label={line} />}
           {watching && <p className="future-label" role="status">FUTURE PREVIEW — THIS HAS NOT HAPPENED YET</p>}
-          {filming && (
-            <div className="waiting" role="status">
-              <b>{phase === 'opening' ? 'FASTPAN2 IS BRINGING YOUR PHOTO TO LIFE' : phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : game.recorded ? 'LOOKING INTO THE FUTURE' : 'FASTPAN2 IS FILMING THE FUTURE'}</b>
-              <span>{waited}s</span>
-              {phase !== 'opening' && asked.map((text, index) => <q key={index}>{text}</q>)}
-            </div>
-          )}
+          {filming && <Waiting title={phase === 'opening' ? 'FASTPAN2 IS BRINGING YOUR PHOTO TO LIFE' : phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : game.recorded ? 'LOOKING INTO THE FUTURE' : 'FASTPAN2 IS FILMING THE FUTURE'} />}
           <figcaption>
             <span>{watching ? (future?.url ? `FUTURE ${preview.number} · ${credit}` : 'FASTPAN2 COULD NOT FILM THIS FUTURE') : credit}</span>
             <span>DECISION {Math.min(world.turn + (ending ? 0 : 1), MAX_TURNS)} OF {MAX_TURNS}</span>

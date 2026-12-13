@@ -51,7 +51,16 @@ figcaption { display: flex; justify-content: space-between; gap: 16px; padding: 
 .is-waiting video { opacity: 0.35; }
 .waiting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; color: var(--paper); text-align: center; }
 .waiting b { font: 700 30px/1.1 var(--head); }
-.waiting span { font-size: 20px; font-variant-numeric: tabular-nums; }
+.spinner { display: inline-block; flex: none; width: 1em; height: 1em; border: 0.14em solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.12em; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.waiting .spinner { font-size: 56px; margin-bottom: 6px; }
+.tip { max-width: 34em; font-size: 19px; line-height: 1.4; animation: appear 0.5s ease-out; }
+.tip b { display: block; margin-bottom: 4px; font: 700 15px/1.2 var(--head); letter-spacing: 0.06em; color: var(--red); }
+.waiting .tip { margin-top: 8px; min-height: 5.2em; }
+.waiting .tip b { font: 700 15px/1.2 var(--head); color: inherit; opacity: 0.75; }
+.three > .tip { margin-top: 20px; min-height: 4.6em; font-size: 22px; }
+.create .tip { margin-top: 16px; min-height: 5.2em; }
+@keyframes appear { from { opacity: 0; } }
 .is-future { border-color: var(--red); }
 .future-label { position: absolute; top: 0; left: 0; padding: 6px 12px; background: var(--red); color: var(--paper); font: 700 20px/1.1 var(--head); letter-spacing: 0.02em; }
 .decide { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -103,6 +112,7 @@ form > .primary { align-self: start; }
 .smoke { position: relative; overflow: hidden; aspect-ratio: 1248 / 704; background: #56534d center / cover; }
 .smoke i { position: absolute; inset: -20% -60%; background: radial-gradient(closest-side, #1b1a19d9, transparent) 0 0 / 46% 70%, radial-gradient(closest-side, #3a3835b8, transparent) 30% 20% / 34% 60%; filter: blur(18px); animation: drift 9s ease-in-out infinite alternate; }
 .smoke i + i { inset: -40% -40% 30%; animation-duration: 13s; animation-direction: alternate-reverse; }
+.smoke .spinner { position: absolute; inset: 0; z-index: 1; margin: auto; background: none; filter: none; color: #fff; font-size: 52px; animation: spin 0.9s linear infinite; }
 .smoke p { position: absolute; inset: auto 0 0; padding: 12px 14px; color: #fff; background: linear-gradient(transparent, #000c); font-size: 17px; }
 @keyframes drift { from { transform: translate(-12%, 0) scale(1); } to { transform: translate(12%, 6%) scale(1.15); } }
 .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 22px; }
@@ -113,7 +123,6 @@ form > .primary { align-self: start; }
 .examples img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 .examples b { display: block; padding: 7px 10px; font: 700 18px/1.1 var(--head); }
 .examples button:hover b { background: var(--ink); color: var(--paper); }
-.waiting q { display: block; }
 .not-filmed { list-style: none; padding: 0; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .not-filmed li { padding: 6px 0; border-top: 1px solid var(--line); }
 .not-filmed q { font-weight: 600; color: var(--ink); margin-right: 6px; }
@@ -180,6 +189,13 @@ blockquote { padding: 18px 22px; background: var(--ink); color: var(--paper); fo
   .lessons { padding-inline: 0; }
   .game { grid-template-rows: none; align-content: start; }
   .gauge { padding-inline: 10px; }
+  .waiting { place-content: start center; gap: 4px; padding: 12px; }
+  .waiting b { font-size: 19px; }
+  .waiting .spinner { font-size: 30px; margin-bottom: 2px; }
+  .waiting .tip { margin-top: 2px; font-size: 14px; }
+  .waiting .tip b { font-size: 12px; margin-bottom: 1px; }
+  form { grid-template-columns: minmax(0, 1fr); }
+  form input { width: 100%; }
   .gauge strong { font-size: 25px; }
   .stage { max-width: none; min-width: 0; }
   .log { border-left: 0; padding-left: 0; }
@@ -192,4 +208,4 @@ blockquote { padding: 18px 22px; background: var(--ink); color: var(--paper); fo
   td { border: 0; padding: 3px 12px; }
   tr { padding: 10px 0; border-top: 1px solid var(--line); }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } /* The only sign that work goes on, so it stays, slowly. */ .spinner { animation: spin 2.4s linear infinite !important; } }

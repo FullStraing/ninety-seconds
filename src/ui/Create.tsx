@@ -4,7 +4,7 @@ import { createLevel, getLevel } from './api.ts'
 import type { LevelSummary } from './api.ts'
 import { preparePhoto } from './photos.ts'
 import type { Photo } from './photos.ts'
-import { useStopwatch } from './useStopwatch.ts'
+import { Spinner, Tip } from './Waiting.tsx'
 
 interface Props {
   readonly onReady: (level: LevelSummary) => void
@@ -31,7 +31,6 @@ export function Create({ onReady, onBack }: Props) {
   const [levelId, setLevelId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const waited = useStopwatch(busy)
 
   useEffect(() => {
     if (!levelId) return
@@ -83,9 +82,10 @@ export function Create({ onReady, onBack }: Props) {
       <input id="idea" className="idea" value={idea} maxLength={200} disabled={busy} autoComplete="off" placeholder="The power goes out and the doors lock" onChange={(event) => setIdea(event.target.value)} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="create-actions">
-        <button type="button" className="primary" disabled={busy || photos.length === 0} onClick={build}>{busy ? `WRITING YOUR LEVEL ${waited}s` : 'BUILD THE LEVEL'}</button>
+        <button type="button" className="primary" disabled={busy || photos.length === 0} onClick={build}>{busy ? <><Spinner /> WRITING YOUR LEVEL</> : 'BUILD THE LEVEL'}</button>
         <button type="button" className="secondary" onClick={onBack}>BACK</button>
       </div>
+      {busy && <Tip />}
       <p className="edition">Photos go to Claude, which writes the story, and to FastPAN2, which films it. This app does not save them.</p>
     </main>
   )

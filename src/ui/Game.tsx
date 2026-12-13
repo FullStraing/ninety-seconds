@@ -4,7 +4,7 @@ import { changeMind, doIt, getFutureClip, loadPoster, IS_WEB_EDITION, seeFuture,
 import type { ClipView, GameView, Preview } from './api.ts'
 import { THINK_SECONDS } from '../engine/state.ts'
 import type { World } from '../engine/types.ts'
-import { useStopwatch } from './useStopwatch.ts'
+import { Waiting } from './Waiting.tsx'
 import { Hud, LOW_OXYGEN } from './Hud.tsx'
 import { Log } from './Log.tsx'
 import { ThreeFutures, ThreeFuturesButton } from './ThreeFutures.tsx'
@@ -43,7 +43,6 @@ export function Game({ first, onEnd }: Props) {
   const busy = phase === 'reading' || phase === 'filming' || phase === 'deciding'
   const { world, ending, history, previews, refused } = game
   const choosing = game.three === 'choosing'
-  const waited = useStopwatch(phase === 'reading' || phase === 'filming' || (choosing && futures.length < previews.length))
   const last = history.at(-1)
   const asked = filled(moves)
 
@@ -145,7 +144,7 @@ export function Game({ first, onEnd }: Props) {
               cost: `${world.time_left_sec - seen.after.time_left_sec}s · ${world.oxygen - seen.after.oxygen}% O2`, clip: clip && { url: clip.url || null, poster: clip.poster },
             }
           })}
-          photo={present.poster} waited={waited} busy={busy} onLive={(number) => decide(number)}
+          photo={present.poster} busy={busy} onLive={(number) => decide(number)}
           source={futures.some(({ source }) => source === 'fallback') ? 'These are FastPAN2 clips filmed in advance.' : 'Filmed live by FastPAN2 from this moment.'}
         />
         {error && <p className="error" role="alert">{error}</p>}
@@ -154,13 +153,7 @@ export function Game({ first, onEnd }: Props) {
         {!comparing && <figure className={`plate ${busy ? 'is-waiting' : ''} ${watching ? 'is-future' : ''}`}>
           <video key={shown.url} src={shown.url} poster={shown.poster} autoPlay muted playsInline aria-label={watching && preview ? `Future: ${preview.line}` : last?.line ?? 'You wake up to smoke'} />
           {watching && <p className="future-label" role="status">FUTURE PREVIEW — THIS HAS NOT HAPPENED YET</p>}
-          {(phase === 'reading' || phase === 'filming') && !IS_WEB_EDITION && (
-            <div className="waiting" role="status">
-              <b>{phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : 'FASTPAN2 IS FILMING THE FUTURE'}</b>
-              <span>{waited}s</span>
-              {asked.map((text, index) => <q key={index}>{text}</q>)}
-            </div>
-          )}
+          {(phase === 'reading' || phase === 'filming') && !IS_WEB_EDITION && <Waiting title={phase === 'reading' ? 'DECIDING WHAT WOULD HAPPEN' : asked.length > 1 ? `FASTPAN2 IS FILMING ${asked.length} FUTURES` : 'FASTPAN2 IS FILMING THE FUTURE'} />}
           <figcaption>
             <span>{caption(shown, watching)}</span>
             <span>DECISION {Math.min(world.turn + (ending ? 0 : 1), world.max_turns)} OF {world.max_turns}</span>

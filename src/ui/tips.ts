@@ -1,0 +1,20 @@
+/** General advice from fire services and first aid courses. Short enough to read in a few seconds. */
+export const SAFETY_TIPS: readonly string[] = [
+  'Smoke rises. Stay low, where the air is cleaner.',
+  'Feel a door with the back of your hand before you open it. If it is hot, keep it shut.',
+  'Close doors behind you. A closed door slows down fire and smoke.',
+  'Never take the elevator in a fire. Use the stairs.',
+  'Cannot get out? Close the door, block the gap under it with cloth, and signal at a window.',
+  'When you call for help, say the address, the floor and the room first.',
+  'Once you are out, stay out. Nothing inside is worth going back for.',
+  'Clothes on fire? Stop, drop to the ground, cover your face and roll.',
+  'Never pour water on burning oil. Turn off the heat and cover the pan, if it is safe.',
+  'Never use water on an electrical fire. Cut the power first, if it is safe.',
+  'Wherever you are, find two ways out before you need them.',
+  'Earthquake: drop, take cover under a strong table and hold on. Keep away from windows.',
+  'Smell gas? Do not touch any switch. Leave, and call from outside.',
+  'Cool a burn under cool running water for at least 10 minutes. No ice.',
+  'Never walk or drive through flood water. It is deeper and faster than it looks.',
+  'Heavy bleeding: press hard on the wound with a clean cloth and do not let go.',
+  'Someone does not respond and is not breathing normally? Call for help, then push hard and fast on the middle of the chest.',
+]

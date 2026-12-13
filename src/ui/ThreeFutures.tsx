@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { STRATEGY_LABELS } from '../engine/strategies.ts'
 import type { Strategy, ThreeFutures as State } from '../engine/strategies.ts'
+import { Spinner, Tip } from './Waiting.tsx'
 
 interface ButtonProps {
   readonly state: State
@@ -19,10 +20,11 @@ export function ThreeFuturesButton({ state, disabled, onShow }: ButtonProps) {
 }
 
 /** The last picture of the place with smoke drifting over it, so a card is never black or empty. */
-export function Smoke({ photo, children }: { readonly photo: string | null; readonly children?: ReactNode }) {
+export function Smoke({ photo, isBusy = false, children }: { readonly photo: string | null; readonly isBusy?: boolean; readonly children?: ReactNode }) {
   return (
     <div className="smoke" style={photo ? { backgroundImage: `url("${photo}")` } : undefined}>
       <i aria-hidden="true" /><i aria-hidden="true" />
+      {isBusy && <Spinner />}
       {children && <p>{children}</p>}
     </div>
   )
@@ -45,15 +47,12 @@ interface Props {
   readonly photo: string | null
   /** Where the clips come from, said honestly. */
   readonly source: string
-  readonly waited: number
-  /** The films are stored: nothing is being made while the player waits. */
-  readonly recorded?: boolean
   readonly busy: boolean
   readonly onLive: (number: number) => void
 }
 
 /** Three possible futures of the same moment. The player chooses the one that happens. */
-export function ThreeFutures({ cards, photo, source, waited, recorded = false, busy, onLive }: Props) {
+export function ThreeFutures({ cards, photo, source, busy, onLive }: Props) {
   const isFilming = cards.some(({ clip }) => clip === undefined)
   return (
     <section className="three" aria-label="Three futures">
@@ -65,7 +64,7 @@ export function ThreeFutures({ cards, photo, source, waited, recorded = false, b
             <figure className="plate is-future">
               {clip?.url
                 ? <video src={clip.url} poster={clip.poster ?? photo ?? undefined} autoPlay muted loop playsInline aria-label={`${STRATEGY_LABELS[strategy]}: ${action}`} />
-                : <Smoke photo={photo}>{clip ? outcome : recorded ? 'Looking into the future...' : 'Filming three futures...'}</Smoke>}
+                : <Smoke photo={photo} isBusy={!clip}>{clip ? outcome : 'Looking into the future...'}</Smoke>}
               <p className="future-label">FUTURE PREVIEW — THIS HAS NOT HAPPENED YET</p>
             </figure>
             <h2>{STRATEGY_LABELS[strategy]}</h2>
@@ -76,7 +75,7 @@ export function ThreeFutures({ cards, photo, source, waited, recorded = false, b
           </article>
         ))}
       </div>
-      <p className="three-foot" role="status">{isFilming ? (recorded ? 'One moment, three futures.' : `FastPAN2 is filming all three at once. ${waited}s`) : `${source} Only one of them will happen.`}</p>
+      {isFilming ? <Tip /> : <p className="three-foot" role="status">{source} Only one of them will happen.</p>}
     </section>
   )
 }
