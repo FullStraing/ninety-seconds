@@ -30,7 +30,7 @@ A turn has three states:
 - **Preview.** The steps below run and FastPAN2 films the outcome, labelled FUTURE, with its cost marked on the clock and the oxygen bar. The game state does not change.
 - **Decide.** DO IT applies the outcome that was already computed and keeps the same clip: nothing is filmed again. CHANGE MY MIND throws the future away and costs 5 seconds of game time, but no decision, oxygen or step. If thinking empties the clock, the game ends.
 
-Every future starts from the last frame the player saw in the present, so all the futures the player checks branch from the same moment. A discarded future leaves that frame alone. The line under the clock shows discarded futures as small branches, and the report counts futures checked and disasters avoided.
+Every future starts from the last frame the player saw in the present, so all the futures the player checks branch from the same moment. A discarded future leaves that frame alone. The line under the clock shows discarded futures as small branches, and the report draws them on its graph.
 
 What happens in Preview:
 
@@ -39,10 +39,22 @@ What happens in Preview:
 3. **Game master** (Claude) sometimes adds a complication. It can cost at most 10 oxygen and cannot change the rules.
 4. **Prompt builder** (code) writes FastPAN2's structured caption: the player's move, the outcome, and the fixed facts of the world, every time.
 5. **FastPAN2** on Reactor films five seconds of the future, starting from the last frame the player saw. When the player changes rooms, it also films the walk out, at the same time, and the two parts are joined. Rooms already visited are remembered.
-   The ladder ending is the exception: it was filmed in advance, because live takes did not always show the ladder.
+   The likely moments of the fire level are the exception: they were filmed in advance, and the best of several takes was kept. `STORED_SCENES` in `src/video/scenes.ts` lists them. Each fits one moment only: this action right after exactly these.
 6. If the clip fails or takes over 90 seconds, the stored clip of the same kind plays.
 
-After the ending, Claude Opus 5.5 reviews the player's decisions.
+A move that means nothing in this place is refused. It costs nothing and is not filmed. After the three futures are used, up to three possible moves can be pressed instead of typed, and those with a stored film come first.
+
+## The report
+
+Every level ends with a report drawn like the evacuation plan on a wall (`src/report` for the rules, `src/ui/report` for the drawings). Claude does not write it. It shows:
+
+- the plan of the place with the way the player took, or the player's own photos joined by the route;
+- air over the 90 seconds, with the futures that were seen and never happened as dashed lines;
+- a picture, a verdict and a cost for every move;
+- the player's way beside the shortest way that works, found by the same rules;
+- safety signs picked by the player's moves, mistakes first. Each names its source: Ready.gov, NFPA, the U.S. Fire Administration or Cheshire Fire.
+
+SKIP TO REPORT is on every screen of a game. The rules play the remaining moves at once, sometimes with a mistake, so the reports differ. What the player did before stays. Moves played by the game are marked AUTO.
 
 ## Three futures
 
@@ -54,7 +66,7 @@ Once per game the player can press SHOW ME THREE FUTURES. The engine proposes th
 | Slow and safe | more | least lost | Go low through the lounge |
 | Creative | most in this example | some lost | Grab your laptop first |
 
-FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The three futures at the start of the fire level and of the two photo levels were filmed in advance, and we kept the best of several takes. While anything is being made, the screen shows a spinner and a random tip for real emergencies (`src/ui/tips.ts`). The player watches them side by side and presses LIVE IT on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the time line keeps them as branches. The report says which future was lived and what it cost. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
+FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The three futures at the start of the fire level and of the two photo levels were filmed in advance, and we kept the best of several takes. While anything is being made, the screen shows a spinner and a random tip for real emergencies (`src/ui/tips.ts`). The player watches them side by side and presses LIVE IT on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the time line keeps them as branches. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
 
 ## Why the engine decides, not the model
 
