@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Don't Launch Blind</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Don't Launch Blind</h1>
+    <p id="mode" class="mode" role="status"></p>
+  </header>
+
+  <main>
+    <form id="mission" class="mission">
+      <label>Mission <select id="scenario"></select></label>
+      <label>Goal <textarea id="goal" rows="2" required minlength="5" maxlength="400"></textarea></label>
+      <label>Scene <textarea id="scene" rows="4" maxlength="800"></textarea></label>
+      <label>Proposed plan <textarea id="proposedPlan" rows="3" maxlength="800" placeholder="Optional. The agent tests it as written."></textarea></label>
+      <label>Starting image <input id="image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <button id="start" type="submit">Rehearse the plan</button>
+      <p id="formError" class="error" role="alert"></p>
+    </form>
+
+    <section class="stage" aria-live="polite">
+      <div id="verdict" class="verdict"></div>
+      <div id="attempts" class="attempts"></div>
+    </section>
+  </main>
+
+  <section class="ledger">
+    <h2>Ledger</h2>
+    <p id="stats"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Mission</th><th>First plan</th><th>Attempts</th><th>Decision</th><th>Source</th><th></th></tr></thead>
+        <tbody id="runs"></tbody>
+      </table>
+    </div>
+  </section>
+</body>
+</html>
