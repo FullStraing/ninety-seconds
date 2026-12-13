@@ -7,13 +7,13 @@ export const ACTIONS = [
 export type Action = (typeof ACTIONS)[number]
 
 export type Location = 'bedroom' | 'hallway' | 'bathroom' | 'kitchen_door' | 'window' | 'balcony' | 'outside'
-export type Outcome = 'success' | 'blocked' | 'dangerous' | 'fatal'
+export type Outcome = 'success' | 'blocked' | 'dangerous'
 export type Ending = 'escaped_window' | 'rescued' | 'failed_smoke' | 'failed_fire'
 
 /** One entry per clip in the fallback library. */
 export const CLIP_KEYS = [
-  'intro', 'blocked_door', 'window_jammed', 'break_window', 'wet_towel', 'call_rescue', 'elevator_fatal', 'kitchen_danger',
-  'escape_window', 'rescued', 'failed_smoke', 'wait', 'go_bathroom', 'to_balcony', 'crawl_low',
+  'intro', 'blocked_door', 'window_jammed', 'break_window', 'wet_towel', 'call_rescue', 'kitchen_danger',
+  'escape_window', 'rescued', 'failed_smoke', 'wait', 'go_bathroom', 'to_balcony', 'too_high', 'crawl_low',
 ] as const
 export type ClipKey = (typeof CLIP_KEYS)[number]
 
@@ -55,8 +55,12 @@ export interface TurnRecord {
   readonly after: World
 }
 
+/** Moves the game will not play or film. They cost no turn. */
+export const REFUSALS = ['jump', 'violence', 'unreal'] as const
+
 export const ParsedActionSchema = z.object({
   action: z.enum(ACTIONS),
+  refusal: z.enum(['none', ...REFUSALS]),
   detail: z.string().describe('What the player does, under 12 words'),
   visual: z.string().describe('The attempt only, as a third-person verb phrase under 16 words, for example "swings a bedside lamp at the window". Never say how it turns out.'),
 })

@@ -4,12 +4,17 @@ import { addComplication } from '../engine/complications.ts'
 import { writeDebrief } from '../engine/debrief.ts'
 import { parseAction } from '../engine/parser.ts'
 import { playTurn, START } from '../engine/state.ts'
-import type { Debrief, Ending, TurnRecord, World } from '../engine/types.ts'
+import type { Debrief, Ending, ParsedAction, TurnRecord, World } from '../engine/types.ts'
 import type { Ask } from '../llm/types.ts'
-import type { Film, ShotResult } from '../video/fastpan.ts'
-import { ATTEMPTS, sceneFor } from '../video/scenes.ts'
+import type { Film, ShotResult, View } from '../video/fastpan.ts'
+import { ATTEMPTS, roomFor } from '../video/scenes.ts'
 
 const MAX_GAMES = 50
+const REFUSALS: Record<Exclude<ParsedAction['refusal'], 'none'>, string> = {
+  jump: 'You are on the fifth floor. A jump is not a way out. Choose something else.',
+  violence: 'This game is about getting everyone out alive. Choose something else.',
+  unreal: 'A real person in this apartment could not do that. Choose something else.',
+}
 
 export interface Game {
   readonly id: string
@@ -20,14 +25,16 @@ export interface Game {
 export interface GameDeps {
   readonly ask: Ask | null
   readonly film: Film
+  /** The view after the intro clip. */
+  readonly opening: () => Promise<View>
   readonly fastModel: string
   readonly debriefModel: string
   readonly clipsDir: string
   readonly random?: () => number
 }
 export class GameError extends Error {
-  readonly status: 404 | 409
-  constructor(message: string, status: 404 | 409) {
+  readonly status: 404 | 409 | 422
+  constructor(message: string, status: 404 | 409 | 422) {
     super(message)
     this.status = status
   }
@@ -38,6 +45,8 @@ interface Session {
   readonly busy: boolean
   readonly shots: readonly Promise<ShotResult>[]
   readonly debrief: Promise<Debrief> | null
+  /** Ends with what the player saw last, so the next clip can start there. */
+  readonly view: Promise<View>
 }
 
 /** Keeps the games in memory and runs a turn: read the text, decide, then film. */
@@ -55,25 +64,27 @@ export function createGames(deps: GameDeps) {
     const oldest = sessions.size >= MAX_GAMES ? sessions.keys().next().value : undefined
     if (oldest) sessions.delete(oldest)
     const game: Game = { id: randomUUID(), world: START, history: [], ending: null }
-    sessions.set(game.id, { game, busy: false, shots: [], debrief: null })
+    sessions.set(game.id, { game, busy: false, shots: [], debrief: null, view: deps.opening() })
     return game
   }
 
-  async function decide({ world, history, id }: Game, input: string) {
+  async function decide({ game: { world, history, id }, view }: Session, input: string) {
     const [parsed, complication] = await Promise.all([
       parseAction(input, world, deps.ask, deps.fastModel),
       addComplication(input, world, deps.ask, deps.fastModel, deps.random),
     ])
+    if (parsed.refusal !== 'none') throw new GameError(REFUSALS[parsed.refusal], 422)
     const result = playTurn(world, parsed.action, complication)
     const record: TurnRecord = {
       turn: result.world.turn, input, action: parsed.action, outcome: result.outcome, line: result.line,
       complication: complication?.text ?? null, clip: result.clip, after: result.world,
     }
     const game: Game = { id, world: result.world, history: [...history, record], ending: result.ending }
-    const shot = deps.film({
-      clip: result.clip, scene: sceneFor(result.clip, result.world), attempt: parsed.visual || ATTEMPTS[parsed.action],
+    const shot = view.then((last) => deps.film({
+      clip: result.clip, room: roomFor(result.clip, result.world), attempt: parsed.visual || ATTEMPTS[parsed.action],
       complication: record.complication, seed: randomInt(1, 1_000_000), path: clipPath(id, record.turn),
-    })
+      smokeLevel: world.smoke_level, windowOpen: result.world.flags.window_open, view: last,
+    }))
     return { game, shot }
   }
 
@@ -83,9 +94,9 @@ export function createGames(deps: GameDeps) {
     if (session.game.ending) throw new GameError('This game is over.', 409)
     sessions.set(id, { ...session, busy: true })
     try {
-      const { game, shot } = await decide(session.game, input)
+      const { game, shot } = await decide(session, input)
       const debrief = game.ending ? writeDebrief(game.history, game.ending, deps.ask, deps.debriefModel) : null
-      sessions.set(id, { game, busy: false, shots: [...session.shots, shot], debrief })
+      sessions.set(id, { game, busy: false, shots: [...session.shots, shot], debrief, view: shot.then(({ view }) => view) })
       return game
     } catch (error) {
       sessions.set(id, session)
@@ -94,13 +105,10 @@ export function createGames(deps: GameDeps) {
   }
 
   /** Waits for the turn's clip and says which file to show. */
-  async function clip(id: string, turn: number): Promise<{ readonly source: ShotResult; readonly path: string }> {
-    const { game, shots } = find(id)
-    const record = game.history[turn - 1]
-    const shot = shots[turn - 1]
-    if (!record || !shot) throw new GameError('No such turn.', 404)
-    const source = await shot
-    return { source, path: source === 'live' ? clipPath(id, turn) : `public/clips/${record.clip}.mp4` }
+  async function clip(id: string, turn: number): Promise<ShotResult> {
+    const shot = find(id).shots[turn - 1]
+    if (!shot) throw new GameError('No such turn.', 404)
+    return shot
   }
 
   async function debrief(id: string): Promise<Debrief> {

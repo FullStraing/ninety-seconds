@@ -21,7 +21,7 @@ const REVIEW: Record<Action, readonly [Debrief['decisions'][number]['assessment'
   go_bathroom: ['risky', 'Water helps only if you use it.', 'Soak a towel and seal the gap under the door.'],
   wet_towel: ['good', 'A wet towel in the door gap slows the smoke.', 'Call for help before you seal yourself in.'],
   call_rescue: ['good', 'Rescue can only come if somebody knows where you are.', 'Make it your first move.'],
-  use_elevator: ['fatal', 'Elevators stop and fill with smoke in a fire.', 'Never use an elevator in a fire.'],
+  use_elevator: ['risky', 'Elevators stop and fill with smoke in a fire, and the way there was burning.', 'Never use an elevator in a fire.'],
   go_kitchen: ['risky', 'You walked toward the fire and lost air you needed.', 'Move away from the fire and close the doors behind you.'],
   crawl_low: ['good', 'The air is clearer close to the floor.', 'Stay low and keep moving toward an exit.'],
   shout_help: ['risky', 'Shouting inside makes you breathe in more smoke.', 'Use the phone, or signal from a window or balcony.'],

@@ -34,6 +34,9 @@ describe('outcomes', () => {
     expect(outcome).toBe('blocked')
     expect(world).toMatchObject({ location: 'hallway', oxygen: 60, flags: { front_door_blocked: true } })
   })
+  it('keeps the elevator out of reach, since it is past the burning front door', () => {
+    expect(play('use_elevator')).toMatchObject({ outcome: 'blocked', ending: null, clip: 'blocked_door', world: { location: 'hallway' } })
+  })
   it('opens the jammed window on the second pull, or at once with force', () => {
     expect(play('open_window')).toMatchObject({ outcome: 'blocked', clip: 'window_jammed' })
     expect(play('open_window', 'open_window').world.flags.window_open).toBe(true)
@@ -56,9 +59,10 @@ describe('outcomes', () => {
 })
 
 describe('endings', () => {
-  it('escaped_window: by ladder after calling, or at a price without', () => {
+  it('escaped_window: by ladder after calling, and only by ladder', () => {
     expect(play('call_rescue', 'break_window', 'go_window', 'wait')).toMatchObject({ ending: 'escaped_window', outcome: 'success' })
-    expect(play('break_window', 'go_window', 'go_window')).toMatchObject({ ending: 'escaped_window', outcome: 'dangerous' })
+    expect(play('break_window', 'go_window', 'go_window')).toMatchObject({ ending: null, outcome: 'blocked', clip: 'too_high' })
+    expect(play('break_window', 'go_window', 'shout_help', 'wait').ending).toBe('escaped_window')
   })
   it('rescued: called, then sheltered in the bathroom with a wet towel', () => {
     expect(play('call_rescue', 'wet_towel', 'wait', 'wait', 'wait')).toMatchObject({ ending: 'rescued', clip: 'rescued' })
@@ -70,8 +74,7 @@ describe('endings', () => {
     expect(play('wait', 'wait', 'wait', 'wait', 'wait').ending).toBe('failed_smoke')
     expect(play('wet_towel', 'wait', 'wait', 'wait', 'wait').ending).toBe('failed_smoke')
   })
-  it('failed_fire: the elevator, or the kitchen until the end', () => {
-    expect(play('use_elevator').ending).toBe('failed_fire')
+  it('failed_fire: the kitchen until the end', () => {
     expect(play('go_kitchen', 'go_kitchen', 'go_kitchen').ending).toBe('failed_fire')
   })
   it('always ends by the fifth turn, whatever the player does', () => {

@@ -6,8 +6,9 @@ import type { Game } from '../src/server/game.ts'
 import type { Film } from '../src/video/fastpan.ts'
 
 function setup() {
-  const film = vi.fn<Film>(async () => 'fallback')
-  const app = createApp(createGames({ ask: null, film, fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }))
+  let count = 0
+  const film = vi.fn<Film>(async ({ clip, room }) => ({ source: 'fallback', path: `public/clips/${clip}.mp4`, view: { room, frames: { [room]: new Uint8Array([count += 1]) } } }))
+  const app = createApp(createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }))
   const post = (path: string, body: unknown, type = 'application/json') => app.request(path, { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) })
   const start = async () => ((await (await post('/api/games', {})).json()) as { data: Game }).data
   const turn = (id: string, text: string) => post(`/api/games/${id}/turns`, { text })
@@ -23,9 +24,25 @@ describe('a game over HTTP', () => {
     const last: Game = await dataOf(await turn(id, 'wait for the ladder'))
     expect(last).toMatchObject({ ending: 'escaped_window', world: { location: 'outside' } })
     expect(last.history).toHaveLength(4)
-    expect(film.mock.calls.map(([shot]) => shot.scene)).toEqual(['bedroom', 'window', 'window_open', 'ladder'])
+    expect(film.mock.calls.map(([shot]) => shot.room)).toEqual(['bedroom', 'bedroom', 'balcony', 'balcony'])
     expect(await dataOf(await app.request(`/api/games/${id}/debrief`))).toMatchObject({ score: 90 })
     expect((await turn(id, 'again')).status).toBe(409)
+  })
+  it('starts every clip from what the player saw last', async () => {
+    const { film, start, turn } = setup()
+    const { id } = await start()
+    for (const text of ['call 911', 'wet a towel']) await turn(id, text)
+    await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(2))
+    expect(film.mock.calls[1]?.[0].view).toEqual({ room: 'bedroom', frames: { bedroom: new Uint8Array([1]) } })
+  })
+  it('refuses a jump without taking a turn', async () => {
+    const { film, start, turn } = setup()
+    const { id } = await start()
+    const refused = await turn(id, 'jump out of the window')
+    expect(refused.status).toBe(422)
+    expect(await refused.json()).toMatchObject({ error: expect.stringContaining('fifth floor') })
+    expect(film).not.toHaveBeenCalled()
+    expect((await turn(id, 'call 911')).status).toBe(200)
   })
   it('serves the stored clip when there is no live one', async () => {
     const { app, start, turn, dataOf } = setup()

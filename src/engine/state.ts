@@ -4,7 +4,6 @@ const TURN_SECONDS = 15
 const CALL_SECONDS = 10
 const SMOKE_DAMAGE = 10
 const KITCHEN_DAMAGE = 25
-const CLIMB_DAMAGE = 20
 
 export const START: World = {
   turn: 0,
@@ -50,7 +49,7 @@ const byLadder: Effect = { outcome: 'success', line: 'The rescue ladder reaches 
 function goWindow({ location, flags }: World): Effect {
   if (location === 'balcony') {
     if (flags.called_rescue) return byLadder
-    return { outcome: 'dangerous', line: 'Nobody is coming. You climb down the outside on your own, and you make it, just.', clip: 'escape_window', location: 'outside', damage: CLIMB_DAMAGE }
+    return { outcome: 'blocked', line: 'You look over the railing. Five floors, and nothing to climb down on. Nobody knows you are here yet.', clip: 'too_high' }
   }
   if (flags.window_open) return { outcome: 'success', line: 'You climb out onto the balcony. The air is clean here.', clip: 'to_balcony', location: 'balcony' }
   return { outcome: 'blocked', line: 'You reach the window. It is shut, and the frame looks warped.', clip: 'window_jammed', location: 'window' }
@@ -70,8 +69,8 @@ function shout({ location }: World): Effect {
 const onBalcony = ({ location }: World): boolean => location === 'balcony'
 
 const EFFECTS: Record<Action, (world: World) => Effect> = {
-  go_front_door: () => ({ outcome: 'blocked', line: 'Fire and black smoke hold the front door. You turn back, choking.', clip: 'blocked_door', location: 'hallway', smokeFactor: 2 }),
-  use_elevator: () => ({ outcome: 'fatal', line: 'The elevator doors close. The power is dead, and the smoke is already inside.', clip: 'elevator_fatal' }),
+  go_front_door: () => ({ outcome: 'blocked', line: 'The kitchen is right next to the front door, and its flames reach across the only way to the stairs. You turn back, choking.', clip: 'blocked_door', location: 'hallway', smokeFactor: 2 }),
+  use_elevator: () => ({ outcome: 'blocked', line: 'The elevator is outside, past the burning front door. Even if you reached it, it would be a trap. You turn back, choking.', clip: 'blocked_door', location: 'hallway', smokeFactor: 2 }),
   go_kitchen: () => ({ outcome: 'dangerous', line: 'You walk toward the source. The heat throws you back into the hallway.', clip: 'kitchen_danger', location: 'hallway', damage: KITCHEN_DAMAGE }),
   open_window: openWindow,
   break_window: (world) => (world.flags.window_open
@@ -102,8 +101,7 @@ function smokeDamage(world: World, factor: number): number {
 /** Shelter: open air, or the bathroom with a wet towel against the smoke. */
 const isSheltered = ({ location, flags }: World): boolean => location === 'balcony' || (location === 'bathroom' && flags.wet_towel)
 
-function endingOf(world: World, action: Action, outcome: Outcome): Ending | null {
-  if (outcome === 'fatal') return 'failed_fire'
+function endingOf(world: World, action: Action): Ending | null {
   if (world.location === 'outside') return 'escaped_window'
   if (world.oxygen <= 0) return action === 'go_kitchen' ? 'failed_fire' : 'failed_smoke'
   if (world.turn < world.max_turns) return null
@@ -111,6 +109,7 @@ function endingOf(world: World, action: Action, outcome: Outcome): Ending | null
 }
 
 const ENDING_LINES: Partial<Record<Ending, string>> = {
+  failed_fire: 'The heat takes the last of your air.',
   rescued: 'A flashlight cuts through the smoke. They found you.',
   failed_smoke: 'The smoke fills your lungs. You do not get back up.',
 }
@@ -136,7 +135,7 @@ export function playTurn(world: World, action: Action, complication: Complicatio
     fire_level: fire,
     smoke_level: fire,
   }
-  const ending = endingOf(next, action, effect.outcome)
+  const ending = endingOf(next, action)
   const line = [effect.line, ending ? ENDING_LINES[ending] : undefined].filter(Boolean).join(' ')
   const clip = endingClip(ending, next) ?? effect.clip
   return { world: next, outcome: effect.outcome, line, clip, ending }

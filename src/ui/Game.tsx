@@ -31,7 +31,7 @@ function Log({ game }: { readonly game: GameView }) {
     <aside className="log" aria-label="Incident log">
       <h2>INCIDENT LOG</h2>
       <ol>
-        <li><time>T-90</time><p>You wake up to smoke. The kitchen is on fire.</p></li>
+        <li><time>T-90</time><p>You wake up to smoke. The kitchen next to the front door is on fire.</p></li>
         {game.history.map(({ turn, input, line, complication, outcome, after }) => (
           <li key={turn} className={`is-${outcome}`}>
             <time>T-{String(after.time_left_sec).padStart(2, '0')}</time>
@@ -55,7 +55,11 @@ export function Game({ first, onEnd }: Props) {
   const { world, ending, history } = game
   const last = history.at(-1)
 
-  useEffect(() => { if (!busy) input.current?.focus() }, [busy])
+  useEffect(() => {
+    if (busy) return
+    input.current?.focus()
+    input.current?.select() // after a refusal the next move replaces the refused one
+  }, [busy])
 
   async function act(event: FormEvent) {
     event.preventDefault()
@@ -84,7 +88,7 @@ export function Game({ first, onEnd }: Props) {
       <Hud world={world} />
       <section className="stage">
         <figure className={`plate ${busy ? 'is-waiting' : ''}`}>
-          <video key={clip?.url ?? 'intro'} src={clip?.url ?? '/clips/intro.mp4'} autoPlay muted playsInline loop={!clip} aria-label={last?.line ?? 'You wake up to smoke'} />
+          <video key={clip?.url ?? 'intro'} src={clip?.url ?? '/clips/intro.mp4'} autoPlay muted playsInline aria-label={last?.line ?? 'You wake up to smoke'} />
           {busy && (
             <div className="waiting" role="status">
               <b>{phase === 'reading' ? 'DECIDING WHAT HAPPENS' : 'FASTPAN2 IS FILMING IT'}</b>
@@ -97,7 +101,7 @@ export function Game({ first, onEnd }: Props) {
             <span>DECISION {Math.min(world.turn + (ending ? 0 : 1), world.max_turns)} OF {world.max_turns}</span>
           </figcaption>
         </figure>
-        <p className={`outcome is-${last?.outcome ?? 'start'}`} aria-live="polite">{last ? last.line : 'Smoke is filling the room. What do you do?'}{last?.complication && <em> {last.complication}</em>}</p>
+        <p className={`outcome is-${last?.outcome ?? 'start'}`} aria-live="polite">{last ? last.line : 'The kitchen next to the front door is on fire. You are on the fifth floor. What do you do?'}{last?.complication && <em> {last.complication}</em>}</p>
         {ending
           ? <button type="button" className="primary" onClick={() => onEnd(game)} autoFocus>READ THE REPORT</button>
           : (

@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 
 /** Runs ffmpeg without a shell and returns its stdout. */
 export function runTool(command: 'ffmpeg', args: readonly string[], input?: Uint8Array): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
+  return new Promise((done, reject) => {
     const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
     const out: Buffer[] = []
     const err: Buffer[] = []
@@ -10,12 +11,18 @@ export function runTool(command: 'ffmpeg', args: readonly string[], input?: Uint
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk))
     child.on('error', (error) => reject(new Error(`Could not start ${command}. Is it installed? ${error.message}`)))
     child.on('close', (code) => {
-      if (code === 0) resolve(Buffer.concat(out))
+      if (code === 0) done(Buffer.concat(out))
       else reject(new Error(`${command} failed: ${Buffer.concat(err).toString().trim().slice(-400)}`))
     })
     child.stdin.on('error', () => undefined) // an early exit is reported by 'close'
     child.stdin.end(input)
   })
+}
+
+/** Plays clips from the same camera model one after another, without encoding them again. */
+export async function joinClips(files: readonly string[], target: string): Promise<void> {
+  const list = files.map((file) => `file 'file:${resolve(file).replaceAll("'", "'\\''")}'`).join('\n')
+  await runTool('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file,pipe', '-i', 'pipe:0', '-c', 'copy', target], Buffer.from(list))
 }
 
 /** JPEG still from a clip: the opening frame, or one just before the end. */

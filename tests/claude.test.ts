@@ -21,7 +21,7 @@ const history: TurnRecord[] = ACTIONS.map((action, index) => {
 
 describe('parseAction', () => {
   it('uses Claude, and keywords when Claude fails', async () => {
-    const parsed = { action: 'wet_towel', detail: 'wets a shirt', visual: 'soaks a shirt' }
+    const parsed = { action: 'wet_towel', refusal: 'none', detail: 'wets a shirt', visual: 'soaks a shirt' }
     expect(await parseAction('soak my shirt', START, answer(parsed), 'm')).toEqual(parsed)
     expect((await parseAction('kick the window', START, broken, 'm')).action).toBe('break_window')
   })
@@ -29,8 +29,13 @@ describe('parseAction', () => {
     ['take the elevator', 'use_elevator'], ['throw the chair at the window', 'break_window'], ['open the window', 'open_window'],
     ['climb out of the window', 'go_window'], ['call 911', 'call_rescue'], ['run to the front door', 'go_front_door'],
     ['get on the floor and crawl', 'crawl_low'], ['go to the bathroom', 'go_bathroom'], ['check the kitchen', 'go_kitchen'],
-    ['позвонить спасателям', 'call_rescue'], ['разбить окно', 'break_window'], ['turn into a dragon', 'other'],
+    ['позвонить спасателям', 'call_rescue'], ['разбить окно', 'break_window'], ['turn into a dragon', 'other'], ['выйти на лестницу', 'go_front_door'], ['whistle from the balcony', 'shout_help'],
   ])('reads "%s" offline as %s', (text, action) => expect(parseOffline(text).action).toBe(action))
+})
+
+describe('refusals', () => {
+  it.each([['jump off the balcony', 'jump'], ['спрыгнуть с балкона', 'jump'], ['kill the neighbour', 'violence'], ['fly away', 'unreal'], ['smash the window', 'none'], ['hang from the railing', 'none']])(
+    'reads "%s" offline as %s', (text, refusal) => expect(parseOffline(text).refusal).toBe(refusal))
 })
 
 describe('addComplication', () => {
@@ -67,7 +72,7 @@ describe('createSubscriptionAsk', () => {
     return { run, ask: createSubscriptionAsk(run) }
   }
   it('returns a checked answer and gives Claude Code no tools', async () => {
-    const value = { action: 'wait', detail: 'd', visual: 'v' }
+    const value = { action: 'wait', refusal: 'none', detail: 'd', visual: 'v' }
     const { ask, run } = setup(lines({ type: 'system' }, { type: 'result', is_error: false, structured_output: value }))
     expect(await ask(question)).toEqual(value)
     const args = run.mock.calls[0]![0]

@@ -7,6 +7,8 @@ import { createApiAsk } from '../llm/api.ts'
 import { createSubscriptionAsk } from '../llm/subscription.ts'
 import type { Ask } from '../llm/types.ts'
 import { createFilm } from '../video/fastpan.ts'
+import type { View } from '../video/fastpan.ts'
+import { stillFrom } from '../video/ffmpeg.ts'
 import { createReactorSimulator } from '../video/reactor.ts'
 import { createApp } from './app.ts'
 import { createGames } from './game.ts'
@@ -20,8 +22,10 @@ const config = loadConfig(process.env)
 const simulator = config.REACTOR_API_KEY
   ? createReactorSimulator({ apiKey: config.REACTOR_API_KEY, baseUrl: config.REACTOR_BASE_URL, model: config.REACTOR_MODEL })
   : null
-const film = createFilm({ simulator, framesDir: 'public/frames', seconds: config.CLIP_SECONDS, timeoutMs: config.CLIP_TIMEOUT_SECONDS * 1000 })
-const games = createGames({ ask: askFor(config), film, fastModel: config.FAST_MODEL, debriefModel: config.DEBRIEF_MODEL, clipsDir: join(config.DATA_DIR, 'clips') })
+const film = createFilm({ simulator, framesDir: 'public/frames', clipsDir: 'public/clips', seconds: config.CLIP_SECONDS, timeoutMs: config.CLIP_TIMEOUT_SECONDS * 1000 })
+const introEnd = stillFrom('public/clips/intro.mp4', 'last').then((frame) => new Uint8Array(frame))
+const opening = async (): Promise<View> => ({ room: 'bedroom', frames: { bedroom: await introEnd } })
+const games = createGames({ ask: askFor(config), film, opening, fastModel: config.FAST_MODEL, debriefModel: config.DEBRIEF_MODEL, clipsDir: join(config.DATA_DIR, 'clips') })
 
 serve({ fetch: createApp(games).fetch, hostname: config.HOST, port: config.PORT }, ({ port }) => {
   console.info(`90 SECONDS: http://localhost:${port}`)

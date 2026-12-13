@@ -4,10 +4,10 @@ import { loadConfig } from '../src/config.ts'
 import { CLIP_KEYS } from '../src/engine/types.ts'
 import type { ClipKey } from '../src/engine/types.ts'
 import { stillFrom } from '../src/video/ffmpeg.ts'
-import { buildPrompt } from '../src/video/promptBuilder.ts'
+import { buildPrompt, buildStillPrompt } from '../src/video/promptBuilder.ts'
 import { createReactorSimulator } from '../src/video/reactor.ts'
-import { BEATS, SCENES } from '../src/video/scenes.ts'
-import type { Scene } from '../src/video/scenes.ts'
+import { BEATS, STILLS } from '../src/video/scenes.ts'
+import type { Still } from '../src/video/scenes.ts'
 
 // Makes the stills that keep every room looking the same, and the fallback clips.
 // Existing files are kept, so delete one (or name it) to make it again. Each clip costs credits.
@@ -22,24 +22,24 @@ const config = loadConfig(process.env)
 if (!config.REACTOR_API_KEY) throw new Error('Add REACTOR_API_KEY to .env')
 const camera = createReactorSimulator({ apiKey: config.REACTOR_API_KEY, baseUrl: config.REACTOR_BASE_URL, model: config.REACTOR_MODEL })
 const seconds = config.CLIP_SECONDS
-const still = (scene: Scene): string => `public/frames/${scene}.jpg`
+const still = (scene: Still): string => `public/frames/${scene}.jpg`
 const missing = (path: string): Promise<boolean> => access(path).then(() => false, () => true)
 
 /** The broken window continues from the clip that breaks it, so both show the same room. */
-async function makeStill(scene: Scene): Promise<void> {
-  if (scene === 'window_open') {
+async function makeStill(scene: Still): Promise<void> {
+  if (scene === 'bedroom_open') {
     await writeFile(still(scene), await stillFrom('public/clips/break_window.mp4', 'last'))
     return
   }
   const draft = `data/stills/${scene}-${seed}.mp4`
-  await writeFile(draft, await camera.simulate({ prompt: buildPrompt({ clip: 'wait', scene, seconds, facts: false }), seconds, seed, image: null }))
+  await writeFile(draft, await camera.simulate({ prompt: buildStillPrompt(scene, seconds), seconds, seed, image: null }))
   await writeFile(still(scene), await stillFrom(draft, 'first'))
 }
 
 async function makeClip(clip: ClipKey): Promise<void> {
-  const scene = BEATS[clip].scene ?? 'bedroom'
-  const image = { bytes: new Uint8Array(await readFile(still(scene))), mime: 'image/jpeg' as const }
-  await writeFile(`public/clips/${clip}.mp4`, await camera.simulate({ prompt: buildPrompt({ clip, scene, seconds }), seconds, seed, image }))
+  const room = BEATS[clip].room ?? 'bedroom'
+  const image = { bytes: new Uint8Array(await readFile(still(room))), mime: 'image/jpeg' as const }
+  await writeFile(`public/clips/${clip}.mp4`, await camera.simulate({ prompt: buildPrompt({ clip, room, smokeLevel: 1, seconds }), seconds, seed, image }))
 }
 
 async function pick<Name extends string>(all: readonly Name[], path: (name: Name) => string): Promise<readonly Name[]> {
@@ -64,5 +64,5 @@ async function makeAll<Name extends string>(chosen: readonly Name[], make: (name
 }
 
 await Promise.all(['public/clips', 'public/frames', 'data/stills'].map((path) => mkdir(path, { recursive: true })))
-if (mode === 'stills') await makeAll(await pick(SCENES, still), makeStill)
+if (mode === 'stills') await makeAll(await pick(STILLS, still), makeStill)
 else await makeAll(await pick(CLIP_KEYS, (name) => `public/clips/${name}.mp4`), makeClip)
