@@ -4,7 +4,8 @@ import { createLevel, getLevel } from './api.ts'
 import type { LevelSummary } from './api.ts'
 import { preparePhoto } from './photos.ts'
 import type { Photo } from './photos.ts'
-import { Spinner, Tip } from './Waiting.tsx'
+import { useTick } from './useTick.ts'
+import { Waiting } from './Waiting.tsx'
 
 interface Props {
   readonly onReady: (level: LevelSummary) => void
@@ -62,31 +63,45 @@ export function Create({ onReady, onBack }: Props) {
     }
   }
 
+  if (busy) return <Making photos={photos} onCancel={onBack} />
   return (
     <main className="create">
-      <h1>YOUR PLACE.<br />YOUR LEVEL.</h1>
-      <p className="lead">Photograph the rooms around you. The story is written for them.</p>
-      <label className={`drop ${busy ? 'is-off' : ''}`}>
-        <input type="file" accept="image/*,.heic,.heif" multiple disabled={busy || photos.length >= MAX_PHOTOS} onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <b>ADD PHOTOS</b>
-        <span>{photos.length} of {MAX_PHOTOS}. Wide shots of different rooms, with nobody in them.</span>
-      </label>
-      {photos.length > 0 && (
-        <ul className="photos">
-          {photos.map(({ id, preview }, index) => (
-            <li key={id}><img src={preview} alt={`Photo ${index + 1}`} /><button type="button" disabled={busy} aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos((old) => old.filter((photo) => photo.id !== id))}>REMOVE</button></li>
-          ))}
-        </ul>
-      )}
-      <label htmlFor="idea">STORY IDEA, IF YOU HAVE ONE</label>
-      <input id="idea" className="idea" value={idea} maxLength={200} disabled={busy} autoComplete="off" placeholder="The power goes out and the doors lock" onChange={(event) => setIdea(event.target.value)} />
+      <h1>YOUR PLACE</h1>
+      <p className="lead">Photograph it. Then get out of it.</p>
+      <ul className="photos">
+        {photos.map(({ id, preview }, index) => (
+          <li key={id}><img src={preview} alt={`Photo ${index + 1}`} /><button type="button" className="icon" aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos((old) => old.filter((photo) => photo.id !== id))}>×</button></li>
+        ))}
+        {photos.length < MAX_PHOTOS && (
+          <li className="is-add">
+            <label>
+              <input type="file" accept="image/*,.heic,.heif" multiple onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
+              <i aria-hidden="true">+</i><b>ADD PHOTOS</b><span>Empty rooms, up to {MAX_PHOTOS}</span>
+            </label>
+          </li>
+        )}
+      </ul>
+      <input className="idea" value={idea} maxLength={200} autoComplete="off" aria-label="Story idea, optional" placeholder="What goes wrong? Leave it empty for a surprise." onChange={(event) => setIdea(event.target.value)} />
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="create-actions">
-        <button type="button" className="primary" disabled={busy || photos.length === 0} onClick={build}>{busy ? <><Spinner /> WRITING YOUR LEVEL</> : 'BUILD THE LEVEL'}</button>
+      <div className="actions">
+        <button type="button" className="primary is-big" disabled={photos.length === 0} onClick={build}>BUILD THE LEVEL</button>
         <button type="button" className="secondary" onClick={onBack}>BACK</button>
       </div>
-      {busy && <Tip />}
-      <p className="edition">Photos go to Claude, which writes the story, and to FastPAN2, which films it. This app does not save them.</p>
+      <small>Photos are sent to Claude and FastPAN2. This app does not save them.</small>
+    </main>
+  )
+}
+
+const PHOTO_MS = 4000
+/** The player's photos pass by while the story is written. */
+function Making({ photos, onCancel }: { readonly photos: readonly Photo[]; readonly onCancel: () => void }) {
+  const shown = useTick(PHOTO_MS) % photos.length
+  return (
+    <main className="making">
+      {photos.map(({ id, preview }, index) => <img key={id} className={`backdrop ${index === shown ? 'is-shown' : ''}`} src={preview} alt="" />)}
+      <div className="soot" aria-hidden="true"><i /><i /><i /></div>
+      <Waiting title="Writing your story" />
+      <button type="button" className="quiet" onClick={onCancel}>CANCEL</button>
     </main>
   )
 }

@@ -1,0 +1,34 @@
+.smoke { position: relative; overflow: hidden; background: #20282a center / cover; }
+.smoke > i:not(.spinner) { position: absolute; inset: -20% -60%; background: radial-gradient(closest-side, #0b0f10d9, transparent) 0 0 / 46% 70%, radial-gradient(closest-side, #2a3133b8, transparent) 30% 20% / 34% 60%; filter: blur(18px); animation: drift 9s ease-in-out infinite alternate; }
+.smoke > i + i:not(.spinner) { inset: -40% -40% 30%; animation-duration: 13s; animation-direction: alternate-reverse; }
+.smoke .spinner { position: absolute; inset: 0; margin: auto; font-size: 60px; }
+
+.cards { position: relative; z-index: 2; align-self: center; display: grid; justify-items: center; gap: 20px; width: 100%; max-width: 1640px; margin: 0 auto; padding: 24px 34px; }
+.cards-head { display: grid; place-items: end center; min-height: 86px; text-align: center; }
+.cards h2 { animation: light-up 500ms ease-out both;  font-weight: 700; font-size: clamp(40px, 4.6vw, 68px); line-height: 1; }
+.cards-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; width: 100%; }
+.cards-row.is-2 { grid-template-columns: repeat(2, minmax(0, min(620px, 58vh))); justify-content: center; }
+.card { --tone: var(--bone); display: flex; flex-direction: column; gap: 8px; border-top: 6px solid var(--tone); background: var(--glass); animation: deal 480ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.card:nth-child(2) { animation-delay: 90ms; }
+.card:nth-child(3) { animation-delay: 180ms; }
+.card.is-fast { --tone: var(--alarm); }
+.card.is-safe { --tone: var(--exit); }
+.card.is-creative { --tone: var(--lamp); }
+.card figure { position: relative; }
+.card video, .card .smoke { display: block; width: 100%; aspect-ratio: 1248 / 704; object-fit: cover; }
+.card figcaption { position: absolute; left: 0; bottom: 0; padding: 5px 12px 6px; background: var(--tone); color: var(--night); font-weight: 700; font-size: 19px; line-height: 1.1; }
+.card.is-fast figcaption { color: #fff; }
+.card h3 { flex: 1; padding: 8px 16px 2px; font-weight: 600; font-size: clamp(23px, 1.9vw, 30px); line-height: 1.12; }
+.card h3::first-letter { text-transform: uppercase; }
+.card-outcome { flex: 1; padding: 0 16px; color: var(--dim); line-height: 1.25; }
+.cost { display: grid; grid-template-columns: 74px minmax(0, 1fr) 52px; align-items: center; gap: 10px; padding: 0 16px; line-height: 1.2; }
+.cost span { overflow: hidden; color: var(--dim); text-overflow: ellipsis; }
+.cost i { height: 8px; background: linear-gradient(var(--tone), var(--tone)) left / calc(var(--share) * 100%) 100% no-repeat, var(--edge); }
+.cost b { font-weight: 700; font-size: 21px; text-align: right; font-variant-numeric: tabular-nums; }
+.card .primary { margin-top: 8px; }
+.cards-head .tip { max-width: 40em; }
+
+@media (max-width: 900px) {
+  .cards { padding: 46px 16px 24px; }
+  .cards-row, .cards-row.is-2 { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,50 @@
+:root {
+  --night: #0b0f10; --bone: #ece7da; --dim: #ece7dab8; --edge: #ece7da40; --glass: #0b0f10d9;
+  --alarm: #e63a22; --alarm-text: #ff7a63; --exit: #38c786; --lamp: #ffcf7a;
+  color-scheme: dark; color: var(--bone); background: var(--night);
+  font: 500 19px/1.4 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.01em;
+}
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100dvh; background: var(--night); }
+button, input { font: inherit; letter-spacing: inherit; color: inherit; border-radius: 0; }
+small { font-size: 16px; color: var(--dim); }
+:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; }
+
+.primary, .secondary { display: inline-flex; justify-content: center; align-items: baseline; gap: 10px; min-height: 54px; padding: 13px 26px; border: 2px solid var(--alarm); font-weight: 700; font-size: 23px; line-height: 1.1; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background 160ms, border-color 160ms, color 160ms; }
+.primary { background: var(--alarm); color: #fff; }
+.primary:hover:not(:disabled) { background: var(--bone); border-color: var(--bone); color: var(--night); }
+.primary:disabled { border-color: var(--edge); background: var(--glass); color: var(--dim); cursor: default; }
+.primary small { color: inherit; font-weight: 500; }
+.primary.is-big { min-height: 68px; padding: 17px 60px; font-size: 32px; }
+.secondary { border-color: var(--edge); background: var(--glass); color: var(--bone); }
+.secondary:hover:not(:disabled) { border-color: var(--bone); }
+.quiet { padding: 10px 14px; border: 0; background: none; color: var(--dim); font-weight: 600; cursor: pointer; }
+.quiet:hover { color: var(--bone); }
+.icon { flex: none; width: 44px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 30px; line-height: 1; cursor: pointer; }
+.icon:hover:not(:disabled) { color: var(--bone); }
+.error { padding: 10px 14px; border-left: 4px solid var(--alarm); background: var(--glass); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Smoke that comes down from the ceiling. --gone runs from 0, under the ceiling, to 1, at the floor. */
+.soot { position: absolute; inset: -12% -12% 0; pointer-events: none; transform: translateY(calc(-74% + var(--gone, 0.3) * 66%)); transition: transform 1s linear; }
+.soot i { position: absolute; inset: 0; filter: blur(26px); background: linear-gradient(#0b0f10 62%, transparent 92%); }
+.soot i + i { inset: 45% 0 -14%; background: radial-gradient(closest-side, #0b0f10f0, transparent) 0 0 / 38% 90%, radial-gradient(closest-side, #1c2224e0, transparent) 20% 0 / 30% 70%; animation: drift 11s ease-in-out infinite alternate; }
+.soot i + i + i { inset: 55% 0 -20%; opacity: 0.8; animation-duration: 17s; animation-direction: alternate-reverse; }
+
+.digits { display: inline-flex; }
+.digit { display: inline-grid; overflow: hidden; line-height: 0.84; font-variant-numeric: tabular-nums; }
+.digit i { grid-area: 1 / 1; font-style: normal; text-align: center; }
+.is-in { animation: fall-in 460ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+.is-out { animation: fall-out 460ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+
+.spinner { display: inline-block; flex: none; width: 1em; height: 1em; border: 0.09em solid var(--edge); border-top-color: var(--bone); border-radius: 50%; animation: spin 0.9s linear infinite; }
+.waiting { position: relative; z-index: 2; align-self: center; display: grid; justify-items: center; align-content: center; gap: 18px; padding: 24px; text-align: center; }
+.waiting .spinner { font-size: 76px; }
+.waiting b { font-size: 21px; font-weight: 600; color: var(--dim); }
+.tip { max-width: 24em; font-weight: 600; font-size: clamp(24px, 2.6vw, 36px); line-height: 1.2; text-wrap: balance; animation: light-up 700ms ease-out both; }
+.waiting .tip { min-height: 3.6em; }
+
+.stamp { padding: 2px 22px 8px; border: 6px solid currentColor; font-weight: 700; font-size: clamp(50px, 8vw, 112px); line-height: 1; transform: rotate(-2deg); animation: stamp 420ms cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.is-fatal { color: var(--alarm-text); }
+.stamp.is-good { color: var(--exit); }

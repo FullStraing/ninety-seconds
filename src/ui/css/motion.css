@@ -1,0 +1,22 @@
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes drift { from { transform: translate(-12%, 0) scale(1); } to { transform: translate(12%, 6%) scale(1.15); } }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@keyframes blink { from { opacity: 1; } to { opacity: 0.35; } }
+@keyframes light-up { from { opacity: 0; } }
+@keyframes deal { from { opacity: 0; transform: translateY(40px); } }
+@keyframes stamp { from { opacity: 0; transform: rotate(-2deg) scale(1.7); } }
+@keyframes fall-in { from { transform: translateY(-100%); } }
+@keyframes fall-out { to { transform: translateY(100%); } }
+/* A lamp with a bad contact: two short flashes, then steady light, then out. */
+@keyframes lamp {
+  0%, 6%, 11% { opacity: 0; text-shadow: none; }
+  4%, 9% { opacity: 0.7; }
+  17%, 82% { opacity: 1; text-shadow: 0 0 44px #ffcf7a8c; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+  .is-out { display: none; }
+  /* The only sign that work goes on, so it stays, slowly. */
+  .spinner { animation: spin 2.4s linear infinite !important; }
+}

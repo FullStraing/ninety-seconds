@@ -17,7 +17,7 @@ export function Tip() {
     return () => clearInterval(timer)
   }, [])
   const tip = tips[index % tips.length]
-  return <p className="tip" key={tip}><b>IN A REAL EMERGENCY</b>{tip}</p>
+  return <p className="tip" key={tip}>{tip}</p>
 }
 
 /** Shown over the picture while something is being made. */

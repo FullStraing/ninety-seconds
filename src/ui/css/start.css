@@ -1,0 +1,38 @@
+.start, .briefing { position: relative; overflow: hidden; min-height: 100dvh; }
+.start { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 32px; padding: clamp(20px, 4vw, 60px); }
+.start::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0b0f10c7, transparent 62%), linear-gradient(transparent 62%, #0b0f10d9); }
+.start-copy, .levels { position: relative; z-index: 1; }
+.start h1 { display: grid; justify-items: start; font-weight: 700; }
+.start h1 .digits { margin-left: -0.03em; font-size: clamp(190px, 50vh, 520px); }
+.start h1 > span:last-child { font-size: clamp(54px, 13.4vh, 140px); line-height: 0.95; }
+.start .lead { margin: 14px 0 24px; font-weight: 600; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.2; }
+.start .error { margin-top: 16px; }
+.levels { display: flex; gap: 12px; }
+.levels button { position: relative; width: clamp(104px, 13vw, 190px); padding: 0; border: 2px solid var(--edge); background: var(--glass); text-align: left; cursor: pointer; transition: border-color 160ms, transform 160ms; }
+.levels button:hover { border-color: var(--bone); transform: translateY(-4px); }
+.levels img, .levels .is-own i { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.levels img { filter: brightness(0.8) saturate(0.85); transition: filter 160ms; }
+.levels button:hover img { filter: none; }
+.levels .is-own i { display: grid; place-content: center; color: var(--alarm-text); font-style: normal; font-size: 70px; line-height: 1; }
+.levels b { display: block; padding: 8px 10px 9px; font-weight: 700; line-height: 1.1; }
+
+.briefing { display: grid; place-items: center; padding: 24px; text-align: center; background: #000; }
+.briefing .backdrop { opacity: calc(var(--light) * 0.42); transform: scale(1.06); transition: opacity 1.6s ease-out, transform 9s ease-out; }
+.briefing.is-ready .backdrop { transform: scale(1); }
+.briefing-line, .briefing-end { position: relative; z-index: 1; }
+.briefing-line { max-width: 16em; font-weight: 600; font-size: clamp(42px, 7.4vw, 108px); line-height: 1.02; text-wrap: balance; animation: lamp 2300ms linear both; }
+.briefing-skip { position: absolute; z-index: 1; right: 24px; bottom: 20px; }
+.briefing-end { display: grid; justify-items: center; }
+.briefing-clock { font-weight: 700; font-size: clamp(190px, 44vh, 440px); line-height: 0.84; }
+.briefing-goal { margin: 10px 0 30px; font-weight: 600; font-size: clamp(28px, 3.6vw, 48px); line-height: 1.1; animation: light-up 600ms 350ms ease-out both; }
+.briefing-end .primary { animation: light-up 600ms 700ms ease-out both; }
+
+@media (max-width: 900px) {
+  .start { flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 26px; }
+  .start::after { background: linear-gradient(transparent 20%, #0b0f10e6 85%); }
+  .start h1 .digits { font-size: clamp(150px, 54vw, 300px); }
+  .start h1 > span:last-child { font-size: clamp(48px, 14.6vw, 90px); }
+  .levels button { flex: 1; width: auto; min-width: 0; }
+  .levels .is-own i { font-size: 48px; }
+  .levels b { font-size: 16px; }
+}
