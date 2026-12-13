@@ -8,7 +8,7 @@ import { playTurn, START, think, withoutTurn } from '../engine/state.ts'
 import type { Debrief, Ending, FutureRecord, ParsedAction, TurnRecord, World } from '../engine/types.ts'
 import type { Ask } from '../llm/types.ts'
 import type { Film, ShotResult, View } from '../video/fastpan.ts'
-import { ATTEMPTS, roomFor } from '../video/scenes.ts'
+import { ATTEMPTS, deedOf, roomFor, spotOf } from '../video/scenes.ts'
 
 const MAX_GAMES = 50
 const MAX_SEED = 999_999
@@ -144,8 +144,11 @@ export function createGames(deps: GameDeps) {
       number, input, outcome: result.outcome, line: result.line, complication,
       dangerous: isDangerous(parsed.action, result.outcome, result.ending), after: result.world, ending: result.ending, strategy: strategy ?? null,
     }
+    const room = roomFor(result.clip, result.world)
     const shot = view.then((last) => deps.film({
-      clip: result.clip, room: roomFor(result.clip, result.world), attempt: parsed.visual || ATTEMPTS[parsed.action],
+      clip: result.clip, room, spot: spotOf(parsed.action, room),
+      outcome: result.ending?.startsWith('failed') ? undefined : deedOf(parsed.action, room),
+      prepared: strategy && world.turn === 0 ? `three-${strategy}` : undefined, attempt: parsed.visual || ATTEMPTS[parsed.action],
       complication, seed: 1 + Math.floor(Math.random() * MAX_SEED), path: clipPath(id, number),
       smokeLevel: world.smoke_level, windowOpen: result.world.flags.window_open, view: last,
     }))

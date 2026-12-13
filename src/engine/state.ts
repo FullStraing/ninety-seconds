@@ -82,7 +82,7 @@ const EFFECTS: Record<Action, (world: World) => Effect> = {
   open_window: openWindow,
   break_window: () => ({ outcome: 'success', line: 'The glass gives way. You have a way out.', clip: 'break_window', location: 'window', flags: { window_open: true, window_jammed: false } }),
   signal_window: signal,
-  seal_door: () => ({ outcome: 'success', line: 'You press clothes into the gap under the door. Less smoke gets in.', clip: 'crawl_low', flags: { door_sealed: true } }),
+  seal_door: () => ({ outcome: 'success', line: 'You block the gap under the door. Less smoke gets in.', clip: 'crawl_low', flags: { door_sealed: true } }),
   go_bedroom: () => ({ outcome: 'success', line: 'You are back in the bedroom. The phone and the window are here.', clip: 'wait', location: 'bedroom' }),
   go_window: goWindow,
   go_bathroom: () => ({ outcome: 'success', line: 'You reach the bathroom. There is water here, and a towel on the rail.', clip: 'go_bathroom', location: 'bathroom' }),

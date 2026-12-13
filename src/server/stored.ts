@@ -4,8 +4,8 @@ import { createGames } from './game.ts'
 import type { Games } from './game.ts'
 
 const CLIPS = '/clips'
-const film: Film = async ({ clip, room, windowOpen }) =>
-  ({ source: 'fallback', path: `${CLIPS}/${storedClip(clip, room, windowOpen)}.mp4`, view: { room, frames: {} } })
+const film: Film = async ({ clip, room, windowOpen, prepared }) =>
+  ({ source: 'fallback', path: `${CLIPS}/${prepared ?? storedClip(clip, room, windowOpen)}.mp4`, view: { room, frames: {} } })
 
 /** The whole game without a server, keys or Claude: keywords read the move, stored clips show it. */
 export const createStoredGames = (): Games => createGames({

@@ -5,6 +5,7 @@ import type { Simulator } from '../video/types.ts'
 import { PhotoError, readMove, writeStory } from './author.ts'
 import type { Strategy, ThreeFutures } from '../engine/strategies.ts'
 import { freeAnswer, playMove, solve, startOf, threeFrom } from './engine.ts'
+import { CUE_MS } from '../video/fastpan.ts'
 import { stillFrom } from '../video/ffmpeg.ts'
 import { createLevelFilm } from './film.ts'
 import type { LevelClip, LevelFilm, LevelView } from './film.ts'
@@ -15,8 +16,6 @@ import { MAX_TURNS, THINK_SECONDS } from './types.ts'
 import type { LevelEnding, LevelWorld, Story } from './types.ts'
 
 const MAX_LEVELS = 20
-/** A stored film appears after a short look at the photo, so the player sees where it starts. */
-const CUE_MS = 2500
 
 export interface LevelDeps {
   readonly ask: Ask

@@ -53,21 +53,21 @@ const canClimb = ({ location, flags }: World): boolean => (location === 'balcony
 /** In order of preference. The first one that is possible and not done yet is proposed. */
 const IDEAS: Record<Strategy, readonly Idea[]> = {
   fast: [
-    { action: 'break_window', goesTo: 'window', headline: 'Run through the smoke and smash the window', attempt: 'runs to the window and swings a bedside lamp at the glass' },
+    { action: 'break_window', goesTo: 'window', headline: 'Smash the window with the chair', attempt: 'grabs the wooden chair with both hands and swings it hard at the window' },
     { action: 'go_window', goesTo: 'none', headline: 'Climb out right now', attempt: 'climbs quickly out of the window', when: canClimb },
-    { action: 'call_rescue', goesTo: 'bedroom', headline: 'Run back inside for the phone', attempt: 'runs to the bedside table and grabs the phone' },
+    { action: 'call_rescue', goesTo: 'bedroom', headline: 'Run back inside for the phone', attempt: 'runs to the window and grabs the phone from the windowsill' },
     { action: 'go_bedroom', goesTo: 'none', headline: 'Run back to the bedroom', attempt: 'runs through the smoke to the bedroom' },
     { action: 'go_bathroom', goesTo: 'none', headline: 'Run to the bathroom', attempt: 'runs through the smoke to the bathroom' },
   ],
   safe: [
-    { action: 'seal_door', goesTo: 'none', headline: 'Stay low and seal the gap under the door', attempt: 'crawls to the door and pushes clothes into the gap under it' },
+    { action: 'seal_door', goesTo: 'none', headline: 'Seal the gap under the door with a blanket', attempt: 'pulls the grey blanket off the bed and carries it to the door' },
     { action: 'shout_help', goesTo: 'none', headline: 'Keep down at the railing and shout for help', attempt: 'crouches at the railing and shouts to the street', when: isOutside },
     { action: 'go_bathroom', goesTo: 'none', headline: 'Crawl low to the bathroom', attempt: 'crawls on hands and knees under the smoke', when: isInside },
     { action: 'go_bedroom', goesTo: 'none', headline: 'Crawl low back to the bedroom', attempt: 'crawls on hands and knees under the smoke', when: isInside },
     { action: 'crawl_low', goesTo: 'none', headline: 'Stay flat on the floor', attempt: 'lies down flat and breathes close to the floor' },
   ],
   creative: [
-    { action: 'signal_window', goesTo: 'window', headline: 'Wave the bedside lamp at the street', attempt: 'lifts a glowing bedside lamp and waves it at the window', when: isInside },
+    { action: 'signal_window', goesTo: 'window', headline: 'Flash your phone light at the street', attempt: 'picks up the phone from the windowsill and switches on its bright white flashlight', when: isInside },
     { action: 'signal_window', goesTo: 'none', headline: 'Wave a bed sheet over the railing', attempt: 'waves a white bed sheet over the railing', when: isOutside },
     { action: 'wet_towel', goesTo: 'bathroom', headline: 'Soak a towel and block the smoke with it', attempt: 'soaks a towel and presses it against the bottom of the door' },
     { action: 'call_rescue', goesTo: 'bedroom', headline: 'Call for help and leave the phone on speaker', attempt: 'dials a phone and puts it down on the bed' },

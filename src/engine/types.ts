@@ -89,7 +89,7 @@ export const ParsedActionSchema = z.object({
   refusal: z.enum(['none', ...REFUSALS]),
   goes_to: z.enum(PLACES).describe('Only a place the player text itself says they go to, otherwise none'),
   detail: z.string().describe('What the player does, under 12 words'),
-  visual: z.string().describe('The attempt only, as a third-person verb phrase under 16 words, for example "swings a bedside lamp at the window". Never say how it turns out.'),
+  visual: z.string().describe('The attempt only, as a third-person verb phrase under 16 words, for example "swings a wooden chair at the window". Never say how it turns out.'),
 })
 export type ParsedAction = z.infer<typeof ParsedActionSchema>
 

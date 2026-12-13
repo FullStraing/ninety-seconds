@@ -68,7 +68,7 @@ describe('THREE FUTURES in the fire', () => {
     expect((await post(`/api/games/${id}/three`)).status).toBe(409)
     for (const text of ['call 911', 'signal at the window with a lamp']) await post(`/api/games/${id}/futures`, { text }).then(() => post(`/api/games/${id}/commit`))
     const review = ((await (await app.request(`/api/games/${id}/debrief`)).json()) as { data: { three: unknown } }).data
-    expect(review.three).toMatchObject({ seen: 3, lived: expect.stringContaining('seal'), note: expect.stringContaining('safest') })
+    expect(review.three).toMatchObject({ seen: 3, lived: expect.stringContaining('Seal the gap'), note: expect.stringContaining('safest') })
   })
   it('never hangs when filming fails: the stored clips take over', async () => {
     const { app, post, start } = setup(true)

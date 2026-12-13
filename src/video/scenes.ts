@@ -16,11 +16,11 @@ interface RoomText {
 }
 
 /** Never names the kitchen: FastPAN2 draws what it reads, and put a stove next to the bed. */
-const ELSEWHERE = 'There is no fire in this room. It burns far away, behind closed doors. The only light is a dim bedside lamp and the moon.'
+const ELSEWHERE = 'There is no fire in this room. It burns far away, behind closed doors. The only light comes from the moon.'
 
 export const ROOM_TEXT: Record<Room, RoomText> = {
   bedroom: {
-    look: 'A very small apartment bedroom at night. On the left there is a closed white door and a narrow bed. On the right there is one window with a white frame and a handle. A wooden chair and a small table with a phone stand directly in front of the window.',
+    look: 'A very small apartment bedroom at night. On the left there is a closed grey door. A narrow bed with a grey blanket stands along the back wall, with a small white lamp behind it. On the right there is one big window with a white frame and a handle. A wooden chair stands next to the window, and a phone lies on the windowsill.',
     fire: `${ELSEWHERE} Grey smoke seeps in around the closed door and hangs under the ceiling inside the room. Outside the window the night is clear and dark.`,
     pose: 'The person stands right at the window, close to the camera, and can touch the handle, the chair and the phone. Seen from the side from head to feet.',
   },
@@ -51,15 +51,17 @@ interface Beat {
   readonly room: Room | null
   readonly attempt: string
   readonly outcome: string
+  /** The player's own words are left out: FastPAN2 reads "opens the window" and opens it, jammed or not. */
+  readonly fixed?: true
 }
 
 export const BEATS: Record<ClipKey, Beat> = {
   intro: { room: 'bedroom', attempt: 'looks up at the smoke under the ceiling', outcome: 'coughs, covers the mouth with one arm and looks toward the door' },
   blocked_door: { room: 'hallway', attempt: 'takes two careful steps toward the flames', outcome: 'stops far from the flames, shields the face with one arm and backs away from the heat toward the camera' },
-  window_jammed: { room: 'bedroom', attempt: 'grabs the window handle with both hands and pulls hard', outcome: 'keeps pulling, but the window does not move and stays shut' },
-  break_window: { room: 'bedroom', attempt: 'lifts the wooden chair with both hands and swings it at the window', outcome: 'hits the window hard, the glass shatters into many falling pieces and the window swings wide open into the night' },
+  window_jammed: { room: 'bedroom', attempt: 'grips the handle of the closed window with both hands and strains against it', outcome: 'shakes the stuck handle, gives up and steps back from the window, which is still tightly closed', fixed: true },
+  break_window: { room: 'bedroom', attempt: 'lifts the wooden chair with both hands and swings it at the window', outcome: 'hits the window hard, and the glass cracks and shatters into many falling pieces, leaving a big hole in it' },
   wet_towel: { room: 'bathroom', attempt: 'takes the white towel and holds it under the running tap', outcome: 'kneels at the closed door and presses the wet towel along the gap under it' },
-  call_rescue: { room: 'bedroom', attempt: 'picks up the phone from the small table', outcome: 'holds the phone to the ear and speaks, crouching below the smoke' },
+  call_rescue: { room: 'bedroom', attempt: 'picks up the phone from the windowsill', outcome: 'holds the phone to the ear and speaks, crouching below the smoke' },
   kitchen_danger: { room: 'kitchen', attempt: 'takes two steps toward the burning kitchen with one arm raised', outcome: 'turns around toward the camera and hurries back, covering the face with one arm' },
   escape_window: { room: 'balcony', attempt: 'waves one arm at the street below', outcome: 'holds the railing while a long silver fire engine ladder rises up from below and stops against the railing' },
   rescued: { room: 'bathroom', attempt: 'crouches low beside the closed door', outcome: 'raises one arm as the wooden door swings open and bright white light floods in through the smoke' },
@@ -104,10 +106,44 @@ export function exitFrom(from: Room, to: Room): string {
   return 'turns around, walks toward the camera and passes it, leaving the space behind empty'
 }
 
+/** The three futures from the first moment of the game, filmed in advance: the best of several takes. */
+export const PREPARED = ['three-fast', 'three-safe', 'three-creative'] as const
+export type Prepared = (typeof PREPARED)[number]
+
+/** The two ends of the bedroom. FastPAN2 leaves the person where they are unless the way across is named. */
+export type Spot = 'window' | 'door'
+export const WAYS: Record<Spot, string> = {
+  window: 'stands up, turns around and walks quickly across the whole room to the right, in front of the bed, to the big window',
+  door: 'turns away from the window and walks quickly across the whole room to the left, in front of the bed, to the closed grey door',
+}
+const SPOTS: Partial<Record<Action, Spot>> = {
+  seal_door: 'door', go_window: 'window', open_window: 'window', break_window: 'window', signal_window: 'window', call_rescue: 'window',
+}
+/** Where an action is done, in the one room where that matters. */
+export const spotOf = (action: Action, room: Room): Spot | undefined => (room === 'bedroom' ? SPOTS[action] : undefined)
+
+/** Actions that share a clip with another one also need an ending of their own, or a signal ends with the coughing of a wait. */
+const DEEDS: Partial<Record<Action, Partial<Record<Room, string>>>> = {
+  signal_window: {
+    bedroom: 'stands upright at the window and keeps waving the bright light from side to side close to the glass, toward the dark street',
+    balcony: 'stands at the railing and keeps waving toward the street below with a raised arm',
+  },
+  seal_door: {
+    bedroom: 'kneels on the floor at the closed door and pushes grey cloth into the gap under it with both hands',
+    bathroom: 'turns to the closed door, kneels on the floor and pushes cloth into the gap under it with both hands',
+  },
+  shout_help: {
+    bedroom: 'keeps both hands around the mouth, shouts and then coughs',
+    balcony: 'leans on the railing, shouts down to the street and waves one raised arm',
+  },
+  go_bedroom: { bedroom: 'stops beside the bed and looks at the window' },
+}
+export const deedOf = (action: Action, room: Room): string | undefined => DEEDS[action]?.[room]
+
 /** Actions that share a clip with another one need words of their own. */
 export const ATTEMPTS: Partial<Record<Action, string>> = {
   shout_help: 'cups both hands around the mouth and shouts for help',
-  signal_window: 'stands at the window and waves a bright cloth',
+  signal_window: 'holds up a phone with its bright white flashlight on',
   seal_door: 'kneels at the door and presses clothes into the gap under it',
   go_bedroom: 'walks into the room and looks around',
   open_window: 'grabs the window handle with both hands and pulls hard',

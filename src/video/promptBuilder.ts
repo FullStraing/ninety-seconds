@@ -1,8 +1,8 @@
 import type { ClipKey } from '../engine/types.ts'
 import { cleanAction as clean, writeCaption } from './caption.ts'
 import type { Step } from './caption.ts'
-import { BEATS, exitFrom, ROOM_TEXT } from './scenes.ts'
-import type { Room } from './scenes.ts'
+import { BEATS, exitFrom, ROOM_TEXT, WAYS } from './scenes.ts'
+import type { Room, Spot } from './scenes.ts'
 
 /** Goes into every prompt word for word. The camera has no memory, so each clip is told the rules again. */
 export const WORLD_RULES =
@@ -11,6 +11,8 @@ export const WORLD_RULES =
 const PERSON = 'one adult with short dark hair, a grey t-shirt and dark blue pajama trousers, barefoot'
 /** Share of the clip spent on the player's attempt. The rest shows the outcome the engine decided. */
 const ATTEMPT_SHARE = 0.4
+/** Share of the clip spent on crossing the room, when the thing is on the other side. */
+const WALK_SHARE = 0.4
 const SMOKE = ['Thin smoke.', 'Thin smoke.', 'The smoke is thicker now.', 'Thick smoke fills the upper half of the space.'] as const
 
 function caption(room: Room, smokeLevel: number, seconds: number, steps: readonly Step[], pose = ''): string {
@@ -28,17 +30,23 @@ export interface ShotRequest {
   readonly room: Room
   /** The player's own move, without its result. */
   readonly attempt?: string | undefined
+  /** Set when the person has to cross the room first. */
+  readonly walkTo?: Spot | undefined
+  /** The ending, when the clip is shared with another action. */
+  readonly outcome?: string | undefined
   readonly complication?: string | null | undefined
   readonly smokeLevel: number
   readonly seconds: number
 }
 
 /** The engine's outcome is named outright: FastPAN2 draws it and decides nothing. */
-export function buildPrompt({ clip, room, attempt, complication, smokeLevel, seconds }: ShotRequest): string {
-  const { attempt: standard, outcome } = BEATS[clip]
+export function buildPrompt({ clip, room, attempt, walkTo, outcome: own, complication, smokeLevel, seconds }: ShotRequest): string {
+  const { attempt: standard, outcome, fixed } = BEATS[clip]
+  const left = walkTo ? 1 - WALK_SHARE : 1
   return caption(room, smokeLevel, seconds, [
-    { share: ATTEMPT_SHARE, action: clean(attempt ?? '') || standard },
-    { share: 1 - ATTEMPT_SHARE, action: outcome, ...(complication ? { aside: clean(complication) } : {}) },
+    ...(walkTo ? [{ share: WALK_SHARE, action: WAYS[walkTo] }] : []),
+    { share: left * ATTEMPT_SHARE, action: (!fixed && clean(attempt ?? '')) || standard },
+    { share: left * (1 - ATTEMPT_SHARE), action: own ?? outcome, ...(complication ? { aside: clean(complication) } : {}) },
   ])
 }
 
