@@ -39,15 +39,29 @@ What happens in Preview:
 
 After the ending, Claude Opus 5.5 reviews the player's decisions.
 
+## Three futures
+
+Once per game the player can press SHOW ME THREE FUTURES. The engine proposes three actions that are possible right now, one for each strategy, and decides all three before anything is filmed:
+
+| | Time | Oxygen | Example in the coworking level |
+| --- | --- | --- | --- |
+| Fast and risky | least | most lost | Run for the main exit |
+| Slow and safe | more | least lost | Go low through the lounge |
+| Creative | most in this example | some lost | Grab your laptop first |
+
+FastPAN2 films the three at the same time from the same moment, in about 15 seconds. The player watches them side by side and presses LIVE THIS FUTURE on one. That outcome is applied once, with the clip already filmed. The other two never happen, and the incident log keeps them in grey. The report says which future was lived and what it cost. The rules are in `src/engine/strategies.ts` for the fire level and in `threeFrom` in `src/level/engine.ts` for levels from photos.
+
 ## Why the engine decides, not the model
 
 We first tried to let FastPAN2 predict accidents. In 12 clips of dangerous plans that did not name an accident, none showed one. In 2 clips that named it, both did. That is a small test, but it settled the design: FastPAN2 is the camera, and code is the judge.
 
-## Levels from photos (unfinished)
+## Levels from photos
 
-On the start screen, "Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. Then every action works as in the fire level: FastPAN2 films its future in the player's own place, starting from the frame on screen, and the player chooses DO IT or CHANGE MY MIND. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
+"Build a level from your photos" takes up to 8 photos of empty rooms. Claude writes a story, a map and rules for them, code checks that the level can be won, and FastPAN2 brings the first photo to life with the danger starting. After that it plays like the fire level, three futures included. It takes 30 to 60 seconds. It needs both Claude and a Reactor key, and it is not part of the web edition. HEIC photos need macOS.
 
-The code is in `src/level`. What works and what is untested is in [docs/CONTEXT.md](docs/CONTEXT.md).
+Two examples are on the start screen: an office kitchen and the coworking space where the hackathon took place. Their stories were written in advance (`src/level/stories`). Their clips are not stored: FastPAN2 films every one while you play. Three of the four coworking photos (hall, lounge and corner room) were edited with an image model to take out the people who were in them, and the fourth is a crop with nobody in it. The game never films real people.
+
+What works and what is untested is in [docs/CONTEXT.md](docs/CONTEXT.md).
 
 ## Web edition
 
