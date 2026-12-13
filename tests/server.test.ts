@@ -11,9 +11,14 @@ function setup() {
   const app = createApp(createGames({ ask: null, film, opening: async () => ({ room: 'bedroom', frames: {} }), fastModel: 'm', debriefModel: 'm', clipsDir: 'data/test' }))
   const post = (path: string, body: unknown, type = 'application/json') => app.request(path, { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) })
   const start = async () => ((await (await post('/api/games', {})).json()) as { data: Game }).data
-  const turn = (id: string, text: string) => post(`/api/games/${id}/turns`, { text })
+  const see = (id: string, text: string) => post(`/api/games/${id}/futures`, { text })
+  /** SEE THE FUTURE, then DO IT. Answers with the first failure. */
+  const turn = async (id: string, text: string) => {
+    const seen = await see(id, text)
+    return seen.ok ? post(`/api/games/${id}/commit`, {}) : seen
+  }
   const dataOf = async (response: Response) => ((await response.json()) as { data: never }).data
-  return { app, film, post, start, turn, dataOf }
+  return { app, film, post, start, see, turn, dataOf }
 }
 
 describe('a game over HTTP', () => {
@@ -71,7 +76,7 @@ describe('a game over HTTP', () => {
     const { id } = await start()
     expect((await turn(id, '   ')).status).toBe(400)
     expect((await turn(id, 'x'.repeat(201))).status).toBe(400)
-    expect((await post(`/api/games/${id}/turns`, { text: 'wait' }, 'text/plain')).status).toBe(415)
+    expect((await post(`/api/games/${id}/futures`, { text: 'wait' }, 'text/plain')).status).toBe(415)
     expect((await turn('nope', 'wait')).status).toBe(404)
     expect((await app.request(`/api/games/${id}/clips/9`)).status).toBe(404)
     expect((await app.request(`/api/games/${id}/debrief`)).status).toBe(409)
@@ -81,6 +86,58 @@ describe('a game over HTTP', () => {
     const { id } = await start()
     const statuses = (await Promise.all([turn(id, 'wait'), turn(id, 'wait')])).map(({ status }) => status).sort()
     expect(statuses).toEqual([200, 409])
+  })
+})
+
+describe('seeing the future first', () => {
+  it('shows a future without changing the game', async () => {
+    const { app, film, start, see, dataOf } = setup()
+    const { id, world } = await start()
+    const seen: Game = await dataOf(await see(id, 'run to the front door'))
+    expect(seen.world).toEqual(world)
+    expect(seen.history).toHaveLength(0)
+    expect(seen.preview).toMatchObject({ number: 1, outcome: 'blocked', dangerous: true, after: { location: 'hallway', turn: 1 } })
+    expect(film.mock.calls[0]?.[0]).toMatchObject({ clip: 'blocked_door', path: `data/test/${id}-future-1.mp4` })
+    expect(await dataOf(await app.request(`/api/games/${id}/futures/1`))).toMatchObject({ source: 'fallback' })
+    expect((await see(id, 'call 911')).status).toBe(409) // one future at a time
+  })
+  it('CHANGE MY MIND costs 5 seconds, no decision, and keeps the present frame', async () => {
+    const { film, post, start, see, turn, dataOf } = setup()
+    const { id } = await start()
+    await see(id, 'run to the front door')
+    const back: Game = await dataOf(await post(`/api/games/${id}/discard`, {}))
+    expect(back).toMatchObject({ preview: null, history: [], world: { time_left_sec: 85, turn: 0, oxygen: 100, location: 'bedroom' } })
+    expect(back.futures).toEqual([expect.objectContaining({ at: 90, input: 'run to the front door', choice: 'discarded', dangerous: true })])
+    await turn(id, 'call emergency services')
+    await vi.waitFor(() => expect(film).toHaveBeenCalledTimes(2))
+    expect(film.mock.calls[1]?.[0].view).toEqual({ room: 'bedroom', frames: {} }) // the discarded future left no frame behind
+  })
+  it('DO IT applies the future once, with the same clip', async () => {
+    const { app, film, post, start, see, dataOf } = setup()
+    const { id } = await start()
+    const seen: Game = await dataOf(await see(id, 'call emergency services'))
+    const done: Game = await dataOf(await post(`/api/games/${id}/commit`, {}))
+    expect(done.world).toEqual(seen.preview?.after)
+    expect(done).toMatchObject({ preview: null, world: { turn: 1, time_left_sec: 80, flags: { called_rescue: true } } })
+    expect(film).toHaveBeenCalledTimes(1)
+    expect(await dataOf(await app.request(`/api/games/${id}/clips/1`))).toMatchObject({ source: 'fallback' })
+    expect((await post(`/api/games/${id}/commit`, {})).status).toBe(409) // nothing left to take
+    expect((await post(`/api/games/${id}/discard`, {})).status).toBe(409)
+  })
+  it('ends the game when thinking empties the clock, and counts the futures in the report', async () => {
+    const { app, post, start, see, turn, dataOf } = setup()
+    const { id } = await start()
+    let game = await start()
+    for (const text of ['call 911', 'crawl', 'crawl']) game = await dataOf(await turn(id, text))
+    expect(game.world.time_left_sec).toBe(50)
+    for (let left = 50; left > 0; left -= 5) {
+      await see(id, 'go to the kitchen')
+      game = await dataOf(await post(`/api/games/${id}/discard`, {}))
+    }
+    expect(game).toMatchObject({ ending: 'rescued', world: { time_left_sec: 0, turn: 3 } })
+    // With 15 seconds or less, the kitchen would end the game in the rescue already called, so those 3 futures were not disasters.
+    expect((await see(id, 'wait')).status).toBe(409)
+    expect(await dataOf(await app.request(`/api/games/${id}/debrief`))).toMatchObject({ futures_checked: 13, disasters_avoided: 7, avoided: expect.arrayContaining([expect.objectContaining({ note: 'You saw this future and avoided it. Good.' })]) })
   })
 })
 

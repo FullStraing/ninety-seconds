@@ -1,4 +1,4 @@
-import type { Debrief, Ending, TurnRecord } from './types.ts'
+import type { Action, Debrief, Ending, Outcome, TurnRecord } from './types.ts'
 
 type Score = Pick<Debrief, 'score' | 'score_parts'>
 
@@ -11,13 +11,17 @@ const OXYGEN = 15
 const CAREFUL = 10
 const RISK = 5
 /** Moves toward the fire, and turns that changed nothing. */
-const RISKY: readonly TurnRecord['action'][] = ['go_front_door', 'use_elevator', 'go_kitchen', 'shout_help', 'wait', 'other']
+const RISKY: readonly Action[] = ['go_front_door', 'use_elevator', 'go_kitchen', 'shout_help', 'wait', 'other']
+
+/** A future the instructor would warn about: a risky move that did not work, or one that ends the game badly. */
+export const isDangerous = (action: Action, outcome: Outcome, ending: Ending | null = null): boolean =>
+  (outcome !== 'success' && RISKY.includes(action)) || Boolean(ending?.startsWith('failed'))
 
 /** Adds up to 100. Every part depends on what the player did, so two different games rarely score the same. */
 export function scoreOf(history: readonly TurnRecord[], ending: Ending): Score {
   const last = history.at(-1)?.after
   const callTurn = history.find(({ after }) => after.flags.called_rescue)?.turn
-  const risks = history.filter(({ action, outcome }) => outcome !== 'success' && RISKY.includes(action)).length
+  const risks = history.filter(({ action, outcome }) => isDangerous(action, outcome)).length
   const score_parts = [
     { label: 'Got out alive', points: ending.startsWith('failed') ? 0 : SURVIVED, max: SURVIVED },
     { label: 'Called for help early', points: callTurn ? CALLED - (callTurn - 1) * CALL_DELAY : 0, max: CALLED },

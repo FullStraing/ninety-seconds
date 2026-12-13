@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { playTurn, START, withoutTurn } from '../src/engine/state.ts'
+import { playTurn, START, think, withoutTurn } from '../src/engine/state.ts'
 import type { TurnResult } from '../src/engine/state.ts'
 import { ACTIONS } from '../src/engine/types.ts'
 import type { Action, World } from '../src/engine/types.ts'
@@ -144,5 +144,21 @@ describe('location', () => {
   })
   it('films the room the player is in', () => {
     everyGame(({ world, clip }) => { if (clip !== 'kitchen_danger') expect(roomFor(clip, world)).toBe(roomOf(world)) })
+  })
+})
+
+describe('thinking', () => {
+  it('costs 5 seconds and nothing else', () => {
+    expect(think(START)).toEqual({ world: { ...START, time_left_sec: 85 }, ending: null })
+  })
+  it('ends the game at zero: found if help was called, lost in the smoke if not', () => {
+    const called = play('call_rescue').world
+    expect(think({ ...called, time_left_sec: 5 })).toMatchObject({ ending: 'rescued', world: { time_left_sec: 0 } })
+    expect(think({ ...START, time_left_sec: 5 })).toMatchObject({ ending: 'failed_smoke', world: { oxygen: 0 } })
+  })
+  it('lets a turn that empties the clock end the game the same way', () => {
+    expect(playTurn({ ...START, time_left_sec: 10 }, 'wait')).toMatchObject({ ending: 'failed_smoke', world: { time_left_sec: 0, oxygen: 0 } })
+    const called = { ...play('call_rescue').world, time_left_sec: 10 }
+    expect(playTurn(called, 'crawl_low')).toMatchObject({ ending: 'rescued', world: { time_left_sec: 0 } })
   })
 })

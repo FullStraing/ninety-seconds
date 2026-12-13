@@ -11,10 +11,11 @@ export function Start({ onStart, onCreate, error }: Props) {
     <main className="start">
       <div className="start-copy">
         <h1>90<br />SECONDS</h1>
-        <p className="lead">You wake up to smoke.<br />You have 5 decisions.</p>
+        <p className="lead">You wake up to smoke.<br />Before every decision, you can see its future.</p>
         <button type="button" className="primary" onClick={onStart} autoFocus>START</button>
+        <p className="how">Propose an action. FastPAN2 shows what happens. Then you decide.</p>
         {!IS_WEB_EDITION && <button type="button" className="secondary create-link" onClick={onCreate}>BUILD A LEVEL FROM YOUR PHOTOS</button>}
-        {IS_WEB_EDITION && <p className="edition">Web edition with clips FastPAN2 filmed in advance. In the live version it films every move as you play.</p>}
+        {IS_WEB_EDITION && <p className="edition">Web edition with clips FastPAN2 filmed in advance. In the live version it films every future as you play.</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <figure className="plate">

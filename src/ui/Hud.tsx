@@ -19,13 +19,12 @@ export function Gauge({ label, value, max, unit, change }: { readonly change?: s
 
 interface Props {
   readonly world: World
-  /** The state before the last turn. */
-  readonly before: World
+  /** What the last decision cost, or the time spent thinking. */
+  readonly change: string
 }
 
-export function Hud({ world, before }: Props) {
+export function Hud({ world, change }: Props) {
   const { flags } = world
-  const change = world.turn === 0 ? '' : `-${before.time_left_sec - world.time_left_sec}s · -${before.oxygen - world.oxygen}% O2`
   const carried = [flags.called_rescue && 'RESCUE CALLED', flags.wet_towel && 'WET TOWEL', flags.door_sealed && 'DOOR SEALED', flags.signaled && 'SIGNALED', flags.window_open && 'WINDOW OPEN'].filter(Boolean)
   return (
     <header className="hud">

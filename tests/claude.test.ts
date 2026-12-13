@@ -5,7 +5,7 @@ import { scoreOf } from '../src/engine/score.ts'
 import { parseAction, parseOffline } from '../src/engine/parser.ts'
 import { playTurn, START, withoutTurn } from '../src/engine/state.ts'
 import { ACTIONS, DebriefSchema, ParsedActionSchema } from '../src/engine/types.ts'
-import type { Action, Ending, TurnRecord } from '../src/engine/types.ts'
+import type { Action, Ending, FutureRecord, TurnRecord } from '../src/engine/types.ts'
 import { childEnv, createSubscriptionAsk } from '../src/llm/subscription.ts'
 import type { RunClaude } from '../src/llm/subscription.ts'
 import type { Ask } from '../src/llm/types.ts'
@@ -102,6 +102,15 @@ describe('writeDebrief', () => {
     const review = await writeDebrief(history, 'failed_fire', broken, 'm')
     expect(DebriefSchema.parse(review).decisions).toHaveLength(ACTIONS.length)
     expect(review.decisions[0]?.player_did).toBe('I do go_front_door')
+  })
+  it('says which futures the player saw and avoided, and which they took anyway', async () => {
+    const seen = (number: number, action: Action, dangerous: boolean, choice: 'taken' | 'discarded'): FutureRecord =>
+      ({ number, at: 90, input: action, action, outcome: dangerous ? 'dangerous' : 'success', line: 'l', dangerous, choice, turn: choice === 'taken' ? number : null })
+    const futures = [seen(1, 'go_kitchen', true, 'discarded'), seen(2, 'call_rescue', false, 'discarded'), seen(3, 'go_front_door', true, 'taken')]
+    const review = await writeDebrief(history, 'rescued', null, 'm', futures)
+    expect(review).toMatchObject({ futures_checked: 3, disasters_avoided: 1, avoided: [{ input: 'go_kitchen', note: 'You saw this future and avoided it. Good.' }] })
+    expect(review.decisions[0]?.foresight).toBe('You saw the future and did it anyway.') // go_front_door, blocked
+    expect(review.decisions.find(({ player_did }) => player_did === 'I do call_rescue')?.foresight).toBeUndefined()
   })
 })
 

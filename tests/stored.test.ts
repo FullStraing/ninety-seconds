@@ -9,7 +9,8 @@ async function play(...moves: string[]) {
   const { id } = games.start()
   const clips: string[] = []
   for (const [index, move] of moves.entries()) {
-    await games.play(id, move)
+    await games.preview(id, move)
+    games.commit(id)
     clips.push((await games.clip(id, index + 1)).path)
   }
   return { games, id, clips }

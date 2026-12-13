@@ -58,6 +58,22 @@ export interface TurnRecord {
   readonly after: World
 }
 
+/** A future the player watched before deciding. Taken futures became a turn, discarded ones cost thinking time. */
+export interface FutureRecord {
+  readonly number: number
+  /** Seconds left when the player watched it. */
+  readonly at: number
+  readonly input: string
+  readonly action: Action
+  readonly outcome: Outcome
+  readonly line: string
+  /** It would have hurt, or led nowhere near safety, by the same rule the score uses. */
+  readonly dangerous: boolean
+  readonly choice: 'taken' | 'discarded'
+  /** The turn it became, for a taken future. */
+  readonly turn: number | null
+}
+
 /** Moves the game will not play or film. They cost no turn. */
 export const REFUSALS = ['jump', 'violence', 'unreal'] as const
 
@@ -88,6 +104,10 @@ export const ReviewSchema = z.object({
   real_world_rule: z.string(),
 })
 export const DebriefSchema = ReviewSchema.extend({
+  decisions: z.array(ReviewSchema.shape.decisions.element.extend({ foresight: z.string().optional() })),
+  avoided: z.array(z.object({ at: z.number(), input: z.string(), note: z.string() })),
+  futures_checked: z.number(),
+  disasters_avoided: z.number(),
   score: z.number(),
   score_parts: z.array(z.object({ label: z.string(), points: z.number(), max: z.number() })),
 })

@@ -9,10 +9,40 @@ import { LevelError } from '../level/service.ts'
 import { GameError } from './game.ts'
 import type { Games } from './game.ts'
 import type { Levels } from '../level/service.ts'
+import type { ShotResult } from '../video/fastpan.ts'
 import { addLevelRoutes } from './levels.ts'
 
 const TurnSchema = z.object({ text: z.string().trim().min(1, 'Type what you do').max(200, 'Keep it under 200 characters') })
 const TurnNumber = z.coerce.number().int().min(1).max(5)
+const FutureNumber = z.coerce.number().int().min(1).max(1000)
+
+/** A clip, its video and its first frame. Answers once the clip is ready, or once the fallback takes over. */
+function addClipRoutes(app: Hono, base: string, numbers: z.ZodType<number>, find: (id: string, number: number) => Promise<ShotResult>): void {
+  const shot = (id: string, raw: string) => {
+    const number = numbers.safeParse(raw)
+    return number.success ? find(id, number.data) : null
+  }
+  const missing = { success: false, error: 'No such clip.' } as const
+  app.get(base, async (c) => {
+    const found = shot(c.req.param('id') ?? '', c.req.param('turn') ?? '')
+    if (!found) return c.json(missing, 404)
+    const { source } = await found
+    return c.json({ success: true, data: { source, url: `${c.req.path}/video`, poster: `${c.req.path}/poster` } })
+  })
+  app.get(`${base}/video`, async (c, next) => {
+    const found = shot(c.req.param('id') ?? '', c.req.param('turn') ?? '')
+    if (!found) return c.json(missing, 404)
+    const { path } = await found
+    return (await serveStatic({ path: relative(process.cwd(), path) })(c, next)) ?? c.notFound()
+  })
+  /** The first frame, so the player never sees a black box while the clip loads. */
+  app.get(`${base}/poster`, async (c) => {
+    const found = shot(c.req.param('id') ?? '', c.req.param('turn') ?? '')
+    if (!found) return c.json(missing, 404)
+    const { path } = await found
+    return c.body(new Uint8Array(await stillFrom(path, 'first')), 200, { 'Content-Type': 'image/jpeg' })
+  })
+}
 
 export function createApp(games: Games, levels: Levels | null = null): Hono {
   const app = new Hono()
@@ -30,34 +60,18 @@ export function createApp(games: Games, levels: Levels | null = null): Hono {
   })
   app.post('/api/games', (c) => c.json({ success: true, data: games.start() }, 201))
 
-  app.post('/api/games/:id/turns', bodyLimit({ maxSize: 4096 }), async (c) => {
+  /** SEE THE FUTURE: decides and films what would happen. The game does not change. */
+  app.post('/api/games/:id/futures', bodyLimit({ maxSize: 4096 }), async (c) => {
     const input = TurnSchema.safeParse(await c.req.json().catch(() => null))
-    if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Type what you do' }, 400)
-    return c.json({ success: true, data: await games.play(c.req.param('id'), input.data.text) })
+    if (!input.success) return c.json({ success: false, error: input.error.issues[0]?.message ?? 'Type what you want to do' }, 400)
+    return c.json({ success: true, data: await games.preview(c.req.param('id'), input.data.text) })
   })
+  /** DO IT and CHANGE MY MIND. */
+  app.post('/api/games/:id/commit', (c) => c.json({ success: true, data: games.commit(c.req.param('id')) }))
+  app.post('/api/games/:id/discard', (c) => c.json({ success: true, data: games.discard(c.req.param('id')) }))
 
-  /** Answers once the clip is ready, or once the fallback takes over. */
-  app.get('/api/games/:id/clips/:turn', async (c) => {
-    const turn = TurnNumber.safeParse(c.req.param('turn'))
-    if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
-    const { source } = await games.clip(c.req.param('id'), turn.data)
-    return c.json({ success: true, data: { source, url: `${c.req.path}/video`, poster: `${c.req.path}/poster` } })
-  })
-
-  app.get('/api/games/:id/clips/:turn/video', async (c, next) => {
-    const turn = TurnNumber.safeParse(c.req.param('turn'))
-    if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
-    const { path } = await games.clip(c.req.param('id'), turn.data)
-    return (await serveStatic({ path: relative(process.cwd(), path) })(c, next)) ?? c.notFound()
-  })
-
-  /** The first frame, so the player never sees a black box while the clip loads. */
-  app.get('/api/games/:id/clips/:turn/poster', async (c) => {
-    const turn = TurnNumber.safeParse(c.req.param('turn'))
-    if (!turn.success) return c.json({ success: false, error: 'No such turn.' }, 404)
-    const { path } = await games.clip(c.req.param('id'), turn.data)
-    return c.body(new Uint8Array(await stillFrom(path, 'first')), 200, { 'Content-Type': 'image/jpeg' })
-  })
+  addClipRoutes(app, '/api/games/:id/clips/:turn', TurnNumber, (id, turn) => games.clip(id, turn))
+  addClipRoutes(app, '/api/games/:id/futures/:turn', FutureNumber, (id, number) => games.futureClip(id, number))
 
   app.get('/api/games/:id/debrief', async (c) => c.json({ success: true, data: await games.debrief(c.req.param('id')) }))
 

@@ -1,6 +1,6 @@
 # 90 SECONDS
 
-You wake up to smoke. You have five decisions, and you type them in your own words. A game engine decides what happens, FastPAN2 films it, and an instructor reviews every choice at the end.
+You wake up to smoke. Before every decision, you can see its future. You propose an action in your own words, a game engine decides what would happen, and FastPAN2 films that future. Then you decide: DO IT, or CHANGE MY MIND. An instructor reviews every choice at the end.
 
 Built for the IFM PAN 2 hackathon, December 13, 2026.
 
@@ -20,11 +20,21 @@ Open http://localhost:4200. Without keys the game still plays from start to fini
 
 ## How a turn works
 
+A turn has three states:
+
+- **Propose.** The player types an action and presses SEE THE FUTURE.
+- **Preview.** The steps below run and FastPAN2 films the outcome, labelled "FUTURE PREVIEW — THIS HAS NOT HAPPENED YET". The game state does not change.
+- **Decide.** DO IT applies the outcome that was already computed and keeps the same clip: nothing is filmed again. CHANGE MY MIND throws the future away and costs 5 seconds of game time, but no decision, oxygen or step. If thinking empties the clock, the game ends.
+
+Every future starts from the last frame the player saw in the present, so all the futures the player checks branch from the same moment. A discarded future leaves that frame alone. The incident log shows discarded futures in grey, and the report counts futures checked and disasters avoided.
+
+What happens in Preview:
+
 1. **Parser** (Claude Haiku 5.5) turns free text into one of 16 actions. If Claude cannot be reached, keyword rules take over.
 2. **Engine** (plain code, `src/engine/state.ts`) is the only source of truth. It tracks fire, smoke, oxygen, time and location, and picks the outcome.
 3. **Game master** (Claude) sometimes adds a complication. It can cost at most 10 oxygen and cannot change the rules.
 4. **Prompt builder** (code) writes FastPAN2's structured caption: the player's move, the outcome, and the fixed facts of the world, every time.
-5. **FastPAN2** on Reactor films five seconds, starting from the last frame the player saw. When the player changes rooms, it also films the walk out, at the same time, and the two parts are joined. Rooms already visited are remembered.
+5. **FastPAN2** on Reactor films five seconds of the future, starting from the last frame the player saw. When the player changes rooms, it also films the walk out, at the same time, and the two parts are joined. Rooms already visited are remembered.
 6. If the clip fails or takes over 90 seconds, the stored clip of the same kind plays.
 
 After the ending, Claude Opus 5.5 reviews the player's decisions.

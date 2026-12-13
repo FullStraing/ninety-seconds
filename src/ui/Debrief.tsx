@@ -12,7 +12,7 @@ const STAMPS: Record<Ending, string> = { escaped_window: 'ESCAPED', rescued: 'RE
 
 function shareLink(ending: Ending, score: number): string {
   const result = ending.startsWith('failed') ? 'I did not make it out' : 'I made it out alive'
-  const text = `90 SECONDS: you wake up to smoke and have 5 decisions. ${result}, with ${score}/100. Filmed by FastPAN2 from @IFM_AI.`
+  const text = `What if you could see the future of your decision before you make it? 🔥 I played 90 SECONDS: FastPAN2 showed me what happens next, then I decided. ${result}, ${score}/100. Would you survive? @IFM_AI #FastPAN2 #WorldModels`
   const page = IS_WEB_EDITION ? `&url=${encodeURIComponent(window.location.origin)}` : ''
   return `https://x.com/intent/post?text=${encodeURIComponent(text)}${page}`
 }
@@ -47,11 +47,15 @@ export function Debrief({ game, onAgain }: Props) {
           <ul className="parts" aria-label="How the score adds up">
             {review.score_parts.map(({ label, points, max }) => <li key={label}><span>{label}</span><b>{points}/{max}</b></li>)}
           </ul>
+          <p className="futures-stat">Futures checked: {review.futures_checked}. Disasters avoided: {review.disasters_avoided}.</p>
           <table>
             <thead><tr><th>#</th><th>You did</th><th>Assessment</th><th>Why</th><th>Better</th></tr></thead>
             <tbody>
-              {review.decisions.map(({ turn, player_did, assessment, why, better }) => (
-                <tr key={turn}><td>{turn}</td><td>{player_did}</td><td><b className={`is-${assessment}`}>{assessment}</b></td><td>{why}</td><td>{better}</td></tr>
+              {review.decisions.map(({ turn, player_did, assessment, why, better, foresight }) => (
+                <tr key={turn}><td>{turn}</td><td>{player_did}</td><td><b className={`is-${assessment}`}>{assessment}</b></td><td>{why}{foresight && <em className="foresight">{foresight}</em>}</td><td>{better}</td></tr>
+              ))}
+              {review.avoided.map(({ at, input, note }) => (
+                <tr key={`avoided-${at}-${input}`} className="is-avoided"><td>T-{at}</td><td>{input}</td><td><b className="is-good">avoided</b></td><td>{note}</td><td /></tr>
               ))}
             </tbody>
           </table>

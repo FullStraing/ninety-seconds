@@ -1,6 +1,8 @@
 import type { Action, ClipKey, Complication, Ending, Flags, Location, Outcome, Place, World } from './types.ts'
 
 const TURN_SECONDS = 15
+/** What changing your mind costs: the fire grows while you think. */
+export const THINK_SECONDS = 5
 const CALL_SECONDS = 10
 const SMOKE_DAMAGE = 10
 const KITCHEN_DAMAGE = 25
@@ -196,8 +198,17 @@ export function playTurn(world: World, action: Action, complication: Complicatio
     fire_level: fire,
     smoke_level: fire,
   }
-  const isOver = endingOf(played, action) !== null
-  const next = !isOver && turn >= world.max_turns ? runOut(played) : played
+  // Thinking can empty the clock before the last decision, so a clock at zero ends the game like the last turn does.
+  const isOver = played.time_left_sec > 0 && endingOf(played, action) !== null
+  const next = !isOver && (turn >= world.max_turns || played.time_left_sec === 0) ? runOut(played) : played
   const ending = endingOf(next, action)
   return { world: next, ...tell(effect, ending), clip: endingClip(ending, next) ?? effect.clip, ending }
+}
+
+/** The player watched a future and turned it down. It costs time, never a decision, oxygen or a step. */
+export function think(world: World): { readonly world: World; readonly ending: Ending | null } {
+  const left = Math.max(0, world.time_left_sec - THINK_SECONDS)
+  if (left > 0) return { world: { ...world, time_left_sec: left }, ending: null }
+  const out = runOut(world)
+  return { world: out, ending: endingOf(out, 'wait') }
 }
