@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { startGame } from './api.ts'
-import type { GameView } from './api.ts'
+import type { GameView, LevelSummary } from './api.ts'
+import { Create } from './Create.tsx'
 import { Debrief } from './Debrief.tsx'
 import { Game } from './Game.tsx'
+import { LevelGame } from './LevelGame.tsx'
 import { Start } from './Start.tsx'
 
-type Screen = { readonly name: 'start' } | { readonly name: 'game' | 'debrief'; readonly game: GameView }
+type Screen = { readonly name: 'start' } | { readonly name: 'create' } | { readonly name: 'level'; readonly level: LevelSummary } | { readonly name: 'game'; readonly game: GameView } | { readonly name: 'debrief'; readonly game: GameView }
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'start' })
@@ -21,7 +23,13 @@ export function App() {
     }
   }
 
-  if (screen.name === 'start') return <Start onStart={begin} error={error} />
+  const play = useCallback((level: LevelSummary) => setScreen({ name: 'level', level }), [])
+  const create = () => setScreen({ name: 'create' })
+  const home = () => setScreen({ name: 'start' })
+
+  if (screen.name === 'create') return <Create onReady={play} onBack={home} />
+  if (screen.name === 'level') return <LevelGame key={screen.level.id} first={screen.level} onNew={create} onHome={home} />
+  if (screen.name === 'start') return <Start onStart={begin} onCreate={create} error={error} />
   if (screen.name === 'debrief') return <Debrief game={screen.game} onAgain={begin} />
   return <Game key={screen.game.id} first={screen.game} onEnd={(game) => setScreen({ name: 'debrief', game })} />
 }

@@ -5,7 +5,7 @@ const PLACES: Record<World['location'], string> = {
 }
 export const LOW_OXYGEN = 30
 
-function Gauge({ label, value, max, unit, change }: { readonly change?: string | undefined; readonly label: string; readonly value: number; readonly max: number; readonly unit: string }) {
+export function Gauge({ label, value, max, unit, change }: { readonly change?: string | undefined; readonly label: string; readonly value: number; readonly max: number; readonly unit: string }) {
   const share = Math.max(0, Math.min(1, value / max))
   return (
     <div className={`gauge ${share < LOW_OXYGEN / 100 ? 'is-low' : ''}`}>

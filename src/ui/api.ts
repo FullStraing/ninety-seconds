@@ -1,4 +1,5 @@
 import type { Debrief, Ending, TurnRecord, World } from '../engine/types.ts'
+import type { LevelSummary } from '../level/service.ts'
 import { createStoredGames } from '../server/stored.ts'
 
 export interface GameView {
@@ -59,3 +60,13 @@ function inBrowser(): GameApi {
 }
 
 export const { startGame, sendMove, getClip, getDebrief } = IS_WEB_EDITION ? inBrowser() : server
+
+export type { LevelSummary }
+export interface LevelClipView {
+  readonly url: string | null
+  readonly poster: string | null
+}
+export const createLevel = (photos: readonly string[], idea: string): Promise<LevelSummary> => call('/api/levels', { photos, idea })
+export const getLevel = (id: string): Promise<LevelSummary> => call(`/api/levels/${id}`)
+export const sendLevelMove = (id: string, text: string): Promise<LevelSummary> => call(`/api/levels/${id}/turns`, { text })
+export const getLevelClip = (id: string, turn: number): Promise<LevelClipView> => call(`/api/levels/${id}/clips/${turn}`)

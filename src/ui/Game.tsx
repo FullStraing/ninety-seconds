@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { getClip, loadPoster, IS_WEB_EDITION, sendMove } from './api.ts'
 import type { ClipView, GameView } from './api.ts'
 import { START } from '../engine/state.ts'
+import { useStopwatch } from './useStopwatch.ts'
 import { Hud, LOW_OXYGEN } from './Hud.tsx'
 
 interface Props {
@@ -12,19 +13,6 @@ interface Props {
 type Phase = 'ready' | 'reading' | 'filming'
 interface Shown extends ClipView {
   readonly seconds: number
-}
-
-/** Seconds since the player pressed ACT, shown while the move is read and filmed. */
-function useStopwatch(running: boolean): number {
-  const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    if (!running) return
-    const started = Date.now()
-    setSeconds(0)
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250)
-    return () => clearInterval(timer)
-  }, [running])
-  return seconds
 }
 
 function Log({ game }: { readonly game: GameView }) {

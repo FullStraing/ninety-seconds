@@ -5,24 +5,27 @@ import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
 import { stillFrom } from '../video/ffmpeg.ts'
+import { LevelError } from '../level/service.ts'
 import { GameError } from './game.ts'
 import type { Games } from './game.ts'
+import type { Levels } from '../level/service.ts'
+import { addLevelRoutes } from './levels.ts'
 
 const TurnSchema = z.object({ text: z.string().trim().min(1, 'Type what you do').max(200, 'Keep it under 200 characters') })
 const TurnNumber = z.coerce.number().int().min(1).max(5)
 
-export function createApp(games: Games): Hono {
+export function createApp(games: Games, levels: Levels | null = null): Hono {
   const app = new Hono()
   app.use(secureHeaders())
   app.onError((error, c) => {
-    if (error instanceof GameError) return c.json({ success: false, error: error.message }, error.status)
+    if (error instanceof GameError || error instanceof LevelError) return c.json({ success: false, error: error.message }, error.status)
     console.error(error)
     return c.json({ success: false, error: 'Something went wrong on the server.' }, 500)
   })
 
   // JSON only: other sites cannot send it without a CORS preflight, which this server never grants.
   app.use('/api/*', async (c, next) => {
-    if (c.req.method === 'POST' && !c.req.header('Content-Type')?.startsWith('application/json')) return c.json({ success: false, error: 'Send JSON' }, 415)
+    if (c.req.method === 'POST' && c.req.path !== '/api/photos' && !c.req.header('Content-Type')?.startsWith('application/json')) return c.json({ success: false, error: 'Send JSON' }, 415)
     return next()
   })
   app.post('/api/games', (c) => c.json({ success: true, data: games.start() }, 201))
@@ -58,6 +61,7 @@ export function createApp(games: Games): Hono {
 
   app.get('/api/games/:id/debrief', async (c) => c.json({ success: true, data: await games.debrief(c.req.param('id')) }))
 
+  addLevelRoutes(app, levels)
   app.use('/*', serveStatic({ root: './dist' }))
   return app
 }

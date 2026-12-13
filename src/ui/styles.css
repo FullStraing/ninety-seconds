@@ -91,6 +91,26 @@ blockquote { padding: 18px 22px; background: var(--ink); color: var(--paper); fo
 .debrief footer { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 32px; }
 .debrief footer p { color: var(--muted); font-size: 13px; }
 
+.start .create-link { display: block; margin-top: 16px; }
+.create { max-width: 1000px; margin: auto; padding: 40px 28px; }
+.create h1 { font-size: clamp(56px, 8vw, 104px); line-height: 0.86; font-weight: 700; }
+.create .lead { margin: 20px 0 28px; }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 26px 24px; border: 2px dashed var(--ink); background: var(--paper); cursor: pointer; }
+.drop:hover, .drop:focus-within { border-color: var(--red); }
+.drop.is-off { opacity: 0.5; cursor: default; }
+.drop input { position: absolute; opacity: 0; pointer-events: none; }
+.drop b { color: var(--red); font: 700 26px/1 var(--head); }
+.photos { list-style: none; padding: 0; margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.photos li { position: relative; border: 2px solid var(--ink); }
+.photos img { display: block; width: 100%; aspect-ratio: 1248 / 704; object-fit: cover; }
+.photos button { position: absolute; right: 0; bottom: 0; padding: 4px 10px; border: 0; background: var(--ink); color: var(--paper); font-size: 12px; cursor: pointer; }
+.create label[for] { display: block; margin: 24px 0 6px; }
+.idea { width: 100%; padding: 12px 14px; border: 2px solid var(--ink); background: #fff; font-size: 18px; }
+.create-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.create .edition { margin-top: 20px; max-width: 70ch; color: var(--muted); font-size: 13px; }
+.level-end ol { padding-left: 20px; }
+.level-end .stamp { font-size: 48px; }
+
 @media (max-width: 900px) {
   .start, .game, .lessons { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
   .lessons { padding-inline: 0; }
